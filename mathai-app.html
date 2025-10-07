@@ -1,0 +1,3377 @@
+// Enhanced Dynamic Question Loading
+        function loadNextQuestion() {
+            const topic = appState.currentTopic;
+            
+            if (!topic || !questionTemplates[topic]) {
+                // Fallback to a default topic if none selected
+                const defaultTopic = 'Rational Numbers';
+                appState.currentTopic = defaultTopic;
+            }
+            
+            // Get all question types for the current topic
+            const topicQuestions = questionTemplates[appState.currentTopic];
+            const questionTypes = Object.keys(topicQuestions);
+            
+            if (questionTypes.length === 0) {
+                loadFallbackQuestion();
+                return;
+            }
+            
+            // Select a random question type
+            const randomType = questionTypes[Math.floor(Math.random() * questionTypes.length)];
+            const questionGenerator = topicQuestions[randomType];
+            
+            // Generate the question dynamically
+            try {
+                const generatedQuestion = questionGenerator.generate();
+                appState.currentQuestion = generatedQuestion;
+                
+                displayInteractiveQuestion(generatedQuestion);
+            } catch (error) {
+                console.error('Error generating question:', error);
+                loadFallbackQuestion();
+            }
+        }
+
+        // Display different types of interactive questions
+        function displayInteractiveQuestion(question) {
+            document.getElementById('currentQuestion').innerHTML = `
+                <strong>Question ${appState.questionIndex + 1}:</strong> ${question.question}
+            `;
+            
+            const optionsContainer = document.getElementById('answerOptions');
+            optionsContainer.innerHTML = '';
+            
+            switch (question.type) {
+                case 'multiple_choice':
+                    displayMultipleChoice(question, optionsContainer);
+                    break;
+                case 'input':
+                    displayInputQuestion(question, optionsContainer);
+                    break;
+                case 'drag_drop':
+                    displayDragDropQuestion(question, optionsContainer);
+                    break;
+                case 'visual':
+                    displayVisualQuestion(question, optionsContainer);
+                    break;
+                case 'interactive_chart':
+                    displayChartQuestion(question, optionsContainer);
+                    break;
+                default:
+                    displayMultipleChoice(question, optionsContainer);
+            }
+            
+            document.getElementById('nextBtn').style.display = 'none';
+        }
+
+        // Multiple Choice Questions
+        function displayMultipleChoice(question, container) {
+            question.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.className = 'answer-btn';
+                button.textContent = `${String.fromCharCode(65 + index)}. ${option}`;
+                button.onclick = () => checkMultipleChoice(index, option, question.correct);
+                container.appendChild(button);
+            });
+        }
+
+        function checkMultipleChoice(selectedIndex, selectedAnswer, correctAnswer) {
+            const buttons = document.querySelectorAll('.answer-btn');
+            buttons.forEach((btn, index) => {
+                btn.onclick = null;
+                if (btn.textContent.includes(correctAnswer)) {
+                    btn.classList.add('correct');
+                } else if (index === selectedIndex) {
+                    btn.classList.add('incorrect');
+                }
+            });
+            
+            const isCorrect = selectedAnswer === correctAnswer;
+            processAnswer(isCorrect);
+        }
+
+        // Input Questions (Type in answer)
+        function displayInputQuestion(question, container) {
+            const inputDiv = document.createElement('div');
+            inputDiv.className = 'input-question';
+            inputDiv.innerHTML = `
+                <div style="margin: 15px 0;">
+                    <input type="number" id="answerInput" placeholder="Enter your answer" 
+                           style="padding: 12px; font-size: 16px; border: 2px solid #e2e8f0; border-radius: 8px; width: 200px;">
+                    <button class="btn-primary" onclick="checkInputAnswer('${question.correct}')" style="margin-left: 10px;">Submit Answer</button>
+                </div>
+                <div style="color: #666; font-size: 14px;">
+                    💡 Tip: Enter your answer as a number (e.g., 5 or 2.5)
+                </div>
+            `;
+            container.appendChild(inputDiv);
+        }
+
+        function checkInputAnswer(correctAnswer) {
+            const userInput = document.getElementById('answerInput').value.trim();
+            const isCorrect = Math.abs(parseFloat(userInput) - parseFloat(correctAnswer)) < 0.01;
+            
+            const inputElement = document.getElementById('answerInput');
+            const submitBtn = inputElement.nextElementSibling;
+            
+            inputElement.style.border = isCorrect ? '2px solid #38a169' : '2px solid #e53e3e';
+            inputElement.disabled = true;
+            submitBtn.disabled = true;
+            submitBtn.textContent = isCorrect ? '✓ Correct!' : `✗ Correct answer: ${correctAnswer}`;
+            submitBtn.style.background = isCorrect ? '#38a169' : '#e53e3e';
+            
+            processAnswer(isCorrect);
+        }
+
+        // Drag and Drop Questions
+        function displayDragDropQuestion(question, container) {
+            const dragDropDiv = document.createElement('div');
+            dragDropDiv.className = 'drag-drop-question';
+            dragDropDiv.innerHTML = `
+                <div style="margin: 20px 0;">
+                    <div id="dragElements" style="display: flex; flex-wrap: wrap; gap: 10px; margin: 15px 0; padding: 15px; background: #f8fafc; border-radius: 10px;">
+                        ${question.elements.map(element => 
+                            `<div class="drag-element" draggable="true" style="padding: 8px 12px; background: white; border: 2px solid #e2e8f0; border-radius: 6px; cursor: grab;">${element}</div>`
+                        ).join('')}
+                    </div>
+                    <div id="dropZone" style="min-height: 60px; padding: 15px; border: 2px dashed #cbd5e0; border-radius: 10px; background: #fafafa;">
+                        <div style="color: #666; text-align: center;">Drag elements here to build your answer</div>
+                    </div>
+                    <button class="btn-primary" onclick="checkDragDrop()" style="margin-top: 15px;">Check Answer</button>
+                </div>
+            `;
+            container.appendChild(dragDropDiv);
+            
+            setupDragAndDrop(question);
+        }
+
+        function setupDragAndDrop(question) {
+            const elements = document.querySelectorAll('.drag-element');
+            const dropZone = document.getElementById('dropZone');
+            let droppedElements = [];
+            
+            elements.forEach(element => {
+                element.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', element.textContent);
+                });
+            });
+            
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.style.background = '#e6fffa';
+            });
+            
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.style.background = '#fafafa';
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const data = e.dataTransfer.getData('text/plain');
+                
+                if (!droppedElements.includes(data)) {
+                    droppedElements.push(data);
+                    const span = document.createElement('span');
+                    span.textContent = data;
+                    span.style.cssText = 'display: inline-block; margin: 5px; padding: 8px 12px; background: #4c51bf; color: white; border-radius: 6px;';
+                    span.onclick = () => {
+                        span.remove();
+                        droppedElements = droppedElements.filter(el => el !== data);
+                    };
+                    dropZone.appendChild(span);
+                }
+                dropZone.style.background = '#fafafa';
+            });
+            
+            window.checkDragDrop = () => {
+                const isCorrect = JSON.stringify(droppedElements) === JSON.stringify(question.correct_order);
+                processAnswer(isCorrect);
+            };
+        }
+
+        // Visual Questions (with diagrams)
+        function displayVisualQuestion(question, container) {
+            const visualDiv = document.createElement('div');
+            visualDiv.className = 'visual-question';
+            
+            let visualContent = '';
+            if (question.visual_data.type === 'triangle') {
+                visualContent = `
+                    <div style="margin: 20px 0; text-align: center;">
+                        <svg width="200" height="150" style="border: 1px solid #e2e8f0; border-radius: 8px; background: white;">
+                            <polygon points="20,130 180,130 100,30" fill="none" stroke="#4c51bf" stroke-width="2"/>
+                            <text x="15" y="145" font-size="12" fill="#4c51bf">${question.visual_data.a}</text>
+                            <text x="185" y="145" font-size="12" fill="#4c51bf">${question.visual_data.b}</text>
+                            <text x="105" y="20" font-size="12" fill="#e53e3e">c = ?</text>
+                            <text x="90" y="95" font-size="10" fill="#666">90°</text>
+                        </svg>
+                    </div>
+                `;
+            }
+            
+            visualDiv.innerHTML = `
+                ${visualContent}
+                <div class="answer-options" style="margin-top: 20px;">
+                    ${question.options.map((option, index) => 
+                        `<button class="answer-btn" onclick="checkMultipleChoice(${index}, '${option}', '${question.correct}')">${String.fromCharCode(65 + index)}. ${option} units</button>`
+                    ).join('')}
+                </div>
+            `;
+            
+            container.appendChild(visualDiv);
+        }
+
+        // Interactive Chart Questions
+        function displayChartQuestion(question, container) {
+            const chartDiv = document.createElement('div');
+            chartDiv.className = 'chart-question';
+            
+            // Create a simple bar chart
+            const maxValue = Math.max(...question.chart_data);
+            const bars = question.chart_data.map((value, index) => {
+                const height = (value / maxValue) * 100;
+                return `
+                    <div style="display: flex; flex-direction: column; align-items: center; margin: 0 5px;">
+                        <div style="width: 30px; height: ${height}px; background: linear-gradient(to top, #4c51bf, #667eea); border-radius: 4px 4px 0 0; margin-bottom: 5px;"></div>
+                        <div style="font-size: 12px; color: #666;">${value}</div>
+                    </div>
+                `;
+            }).join('');
+            
+            chartDiv.innerHTML = `
+                <div style="margin: 20px 0;">
+                    <div style="display: flex; align-items: end; justify-content: center; height: 120px; padding: 10px; background: #f8fafc; border-radius: 10px;">
+                        ${bars}
+                    </div>
+                </div>
+                <div style="margin: 15px 0;">
+                    <input type="number" id="chartAnswerInput" placeholder="Enter the mean" 
+                           style="padding: 12px; font-size: 16px; border: 2px solid #e2e8f0; border-radius: 8px; width: 200px;" step="0.1">
+                    <button class="btn-primary" onclick="checkInputAnswer('${question.correct}')" style="margin-left: 10px;">Submit Answer</button>
+                </div>
+            `;
+            
+            container.appendChild(chartDiv);
+            
+            // Update the input ID for chart questions
+            setTimeout(() => {
+                const chartInput = document.getElementById('chartAnswerInput');
+                if (chartInput) {
+                    chartInput.id = 'answerInput';
+                }
+            }, 100);
+        }
+
+        // Process answer results
+        function processAnswer(isCorrect) {
+            appState.totalQuestions++;
+            
+            if (isCorrect) {
+                appState.correctAnswers++;
+                appState.streak++;
+                appState.score += 10;
+                
+                // Adaptive learning adjustments
+                if (appState.streak >= 5 && appState.studentProfile.difficulty === 'grade-level') {
+                    appState.studentProfile.difficulty = 'above';
+                    updateAdaptiveDisplay();
+                }
+                
+                checkAchievements();
+            } else {
+                appState.streak = 0;
+                
+                // Adaptive learning adjustments for struggling students
+                if (appState.totalQuestions >= 5) {
+                    const recentAccuracy = appState.correctAnswers / appState.totalQuestions;
+                    if (recentAccuracy < 0.5 && appState.studentProfile.difficulty === 'grade-level') {
+                        appState.studentProfile.difficulty = 'below';
+                        appState.studentProfile.adaptiveSettings.hintsEnabled = true;
+                        updateAdaptiveDisplay();
+                    }
+                }
+            }
+            
+            // Show explanation with adaptive content
+            showQuestionExplanation(isCorrect);
+            
+            document.getElementById('nextBtn').style.display = 'block';
+            
+            // Update all tracking systems
+            updateStats();
+            updateProgressTracking();
+            updateProgressChart();
+            saveUserData();
+            
+            // Pace control for different learning speeds
+            if (appState.studentProfile.learningPace === 'slow') {
+                setTimeout(() => {
+                    document.getElementById('nextBtn').focus();
+                }, 2000);
+            }
+        }
+
+        function showQuestionExplanation(isCorrect) {
+            const explanation = document.createElement('div');
+            explanation.className = 'ai-response';
+            
+            let explanationContent = `<strong>Explanation:</strong> ${appState.currentQuestion.explanation}`;
+            
+            // Add adaptive content based on performance
+            if (!isCorrect && appState.studentProfile.adaptiveSettings.hintsEnabled) {
+                explanationContent += `<br><br><strong>💡 Study Tip:</strong> Practice similar problems step-by-step. Break complex problems into smaller parts.`;
+            }
+            
+            // Add encouragement based on performance
+            if (isCorrect && appState.streak >= 3) {
+                explanationContent += `<br><br><strong>🔥 Excellent!</strong> You're on a ${appState.streak}-question streak! Keep up the great work!`;
+            } else if (!isCorrect) {
+                explanationContent += `<br><br><strong>🌟 Keep Learning!</strong> Every mistake helps you understand better. Try a similar question next!`;
+            }
+            
+            // Add topic-specific tips
+            const topicTips = {
+                'Rational Numbers': 'Remember: Find common denominators for fractions, line up decimal points for operations.',
+                'Linear Equations': 'Tip: Always do the same operation to both sides of the equation.',
+                'Quadratic Functions': 'Remember: Look for patterns like perfect squares or use the quadratic formula.',
+                'Geometry': 'Tip: Draw diagrams and label all given information clearly.',
+                'Statistics': 'Remember: Mean = sum of all values ÷ number of values.'
+            };
+            
+            if (topicTips[appState.currentTopic]) {
+                explanationContent += `<br><br><strong>📚 ${appState.currentTopic} Tip:</strong> ${topicTips[appState.currentTopic]}`;
+            }
+            
+            explanation.innerHTML = explanationContent;
+            document.getElementById('questionCard').appendChild(explanation);
+        }
+
+        // Fallback for when question generation fails
+        function loadFallbackQuestion() {
+            const fallbackQuestions = [
+                {
+                    question: "What is 15% of 80?",
+                    type: "multiple_choice",
+                    options: ["12", "15", "18", "20"],
+                    correct: "12",
+                    explanation: "15% of 80 = 15/100 × 80 = 0.15 × 80 = 12",
+                    interactive: true
+                },
+                {
+                    question: "Solve: 3x + 7 = 22",
+                    type: "input",
+                    correct: "5",
+                    explanation: "3x + 7 = 22\n3x = 22 - 7 = 15\nx = 15/3 = 5",
+                    interactive: true
+                },
+                {
+                    question: "What is the area of a rectangle with length 8m and width 5m?",
+                    type: "multiple_choice", 
+                    options: ["40 m²", "26 m²", "13 m²", "35 m²"],
+                    correct: "40 m²",
+                    explanation: "Area = length × width = 8 × 5 = 40 m²",
+                    interactive: true
+                }
+            ];
+            
+            const randomQuestion = fallbackQuestions[Math.floor(Math.random() * fallbackQuestions.length)];
+            appState.currentQuestion = randomQuestion;
+            displayInteractiveQuestion(randomQuestion);
+        }
+
+        // Enhanced topic-specific question generation based on CAPS curriculum
+        function generateCAPSAlignedQuestion(grade, topic) {
+            const capsQuestionTemplates = {
+                8: {
+                    'Rational Numbers': [
+                        () => generateFractionProblem('addition'),
+                        () => generateFractionProblem('subtraction'),
+                        () => generateDecimalProblem('multiplication'),
+                        () => generatePercentageProblem('basic')
+                    ],
+                    'Integers': [
+                        () => generateIntegerProblem('addition'),
+                        () => generateIntegerProblem('multiplication'),
+                        () => generateIntegerProblem('order')
+                    ],
+                    'Algebraic Expressions': [
+                        () => generateAlgebraProblem('simplify', 1),
+                        () => generateAlgebraProblem('substitute', 1)
+                    ]
+                },
+                9: {
+                    'Functions': [
+                        () => generateFunctionProblem('linear', 'table'),
+                        () => generateFunctionProblem('linear', 'graph'),
+                        () => generateFunctionProblem('linear', 'equation')
+                    ],
+                    'Trigonometry': [
+                        () => generateTrigProblem('basic_ratios'),
+                        () => generateTrigProblem('special_angles')
+                    ]
+                },
+                10: {
+                    'Quadratic Functions': [
+                        () => generateQuadraticProblem('factoring'),
+                        () => generateQuadraticProblem('completing_square'),
+                        () => generateQuadraticProblem('formula')
+                    ],
+                    'Trigonometry': [
+                        () => generateTrigProblem('identities'),
+                        () => generateTrigProblem('equations')
+                    ]
+                },
+                11: {
+                    'Functions': [
+                        () => generateAdvancedFunctionProblem('exponential'),
+                        () => generateAdvancedFunctionProblem('logarithmic'),
+                        () => generateAdvancedFunctionProblem('inverse')
+                    ],
+                    'Analytical Geometry': [
+                        () => generateGeometryProblem('distance'),
+                        () => generateGeometryProblem('midpoint'),
+                        () => generateGeometryProblem('gradient')
+                    ]
+                },
+                12: {
+                    'Differential Calculus': [
+                        () => generateCalculusProblem('derivatives'),
+                        () => generateCalculusProblem('applications'),
+                        () => generateCalculusProblem('optimization')
+                    ],
+                    'Financial Mathematics': [
+                        () => generateFinanceProblem('compound_interest'),
+                        () => generateFinanceProblem('annuities'),
+                        () => generateFinanceProblem('loans')
+                    ]
+                }
+            };
+            
+            const gradeTemplates = capsQuestionTemplates[grade];
+            if (!gradeTemplates || !gradeTemplates[topic]) {
+                return loadFallbackQuestion();
+            }
+            
+            const topicGenerators = gradeTemplates[topic];
+            const randomGenerator = topicGenerators[Math.floor(Math.random() * topicGenerators.length)];
+            
+            try {
+                return randomGenerator();
+            } catch (error) {
+                console.error('Error generating CAPS question:', error);
+                return loadFallbackQuestion();
+            }
+        }
+
+        // Specific question generators for different mathematical concepts
+        function generateFractionProblem(operation) {
+            const num1 = Math.floor(Math.random() * 9) + 1;
+            const den1 = Math.floor(Math.random() * 9) + 2;
+            const num2 = Math.floor(Math.random() * 9) + 1;
+            const den2 = Math.floor(Math.random() * 9) + 2;
+            
+            if (operation === 'addition') {
+                const lcd = lcm(den1, den2);
+                const resultNum = (num1 * lcd / den1) + (num2 * lcd / den2);
+                const correct = simplifyFraction(resultNum, lcd);
+                
+                return {
+                    question: `Calculate: ${num1}/${den1} + ${num2}/${den2}`,
+                    type: "multiple_choice",
+                    options: [correct, generateWrongFraction(), generateWrongFraction(), generateWrongFraction()].sort(() => Math.random() - 0.5),
+                    correct: correct,
+                    explanation: `Find LCD of ${den1} and ${den2} = ${lcd}. Convert: ${num1}/${den1} = ${num1 * lcd / den1}/${lcd}, ${num2}/${den2} = ${num2 * lcd / den2}/${lcd}. Add: ${resultNum}/${lcd} = ${correct}`,
+                    interactive: true
+                };
+            }
+            
+            // Add more operations as needed
+        }
+
+        function generateIntegerProblem(operation) {
+            const a = Math.floor(Math.random() * 21) - 10; // -10 to 10
+            const b = Math.floor(Math.random() * 21) - 10;
+            
+            if (operation === 'addition') {
+                const correct = a + b;
+                return {
+                    question: `Calculate: (${a}) + (${b})`,
+                    type: "input",
+                    correct: correct.toString(),
+                    explanation: `When adding integers: ${a > 0 ? '+' + a : a} + ${b > 0 ? '+' + b : b} = ${correct}`,
+                    interactive: true
+                };
+            }
+            
+            if (operation === 'multiplication') {
+                const correct = a * b;
+                return {
+                    question: `Calculate: (${a}) × (${b})`,
+                    type: "input", 
+                    correct: correct.toString(),
+                    explanation: `${a} × ${b} = ${correct}. Remember: positive × positive = positive, negative × negative = positive, positive × negative = negative`,
+                    interactive: true
+                };
+            }
+        }
+
+        function generateQuadraticProblem(method) {
+            if (method === 'factoring') {
+                // Generate factorable quadratic
+                const p = Math.floor(Math.random() * 7) - 3; // -3 to 3
+                const q = Math.floor(Math.random() * 7) - 3;
+                const b = p + q;
+                const c = p * q;
+                
+                const correct = `x = ${-p}, ${-q}`;
+                
+                return {
+                    question: `Find the roots of x² ${b >= 0 ? '+' : ''}${b}x ${c >= 0 ? '+' : ''}${c} = 0`,
+                    type: "multiple_choice",
+                    options: [
+                        correct,
+                        `x = ${p}, ${q}`,
+                        `x = ${-p}, ${q}`,
+                        `x = ${p}, ${-q}`
+                    ].sort(() => Math.random() - 0.5),
+                    correct: correct,
+                    explanation: `Factor: (x ${p >= 0 ? '+' : ''}${p})(x ${q >= 0 ? '+' : ''}${q}) = 0\nSo x ${p >= 0 ? '+' : ''}${p} = 0 or x ${q >= 0 ? '+' : ''}${q} = 0\nTherefore x = ${-p} or x = ${-q}`,
+                    interactive: true
+                };
+            }
+        }
+
+        function generateTrigProblem(type) {
+            if (type === 'basic_ratios') {
+                const angles = [30, 45, 60];
+                const angle = angles[Math.floor(Math.random() * angles.length)];
+                const functions = ['sin', 'cos', 'tan'];
+                const func = functions[Math.floor(Math.random() * functions.length)];
+                
+                const values = {
+                    'sin': { 30: '1/2', 45: '√2/2', 60: '√3/2' },
+                    'cos': { 30: '√3/2', 45: '√2/2', 60: '1/2' },
+                    'tan': { 30: '1/√3', 45: '1', 60: '√3' }
+                };
+                
+                const correct = values[func][angle];
+                
+                return {
+                    question: `What is ${func}(${angle}°)?`,
+                    type: "multiple_choice",
+                    options: [correct, '1/2', '√2/2', '√3/2'].sort(() => Math.random() - 0.5),
+                    correct: correct,
+                    explanation: `${func}(${angle}°) = ${correct}. This is a special angle value you should memorize.`,
+                    interactive: true
+                };
+            }
+        }
+
+        // Enhanced Practice Session with Dynamic Questions
+        function startPractice() {
+            if (!appState.currentTopic && !appState.currentGrade) {
+                alert('Please select a grade and topic first!');
+                return;
+            }
+            
+            const practiceArea = document.getElementById('practiceArea');
+            practiceArea.classList.add('active');
+            
+            appState.questionIndex = 0;
+            appState.startTime = Date.now();
+            
+            // Clear any previous question content
+            document.getElementById('questionCard').innerHTML = `
+                <div class="question" id="currentQuestion"></div>
+                <div class="answer-options" id="answerOptions"></div>
+                <button class="btn-primary" onclick="nextQuestion()" id="nextBtn" style="display: none;">Next Question</button>
+            `;
+            
+            loadNextQuestion();
+        }
+
+        // Enhanced next question with variety
+        function nextQuestion() {
+            appState.questionIndex++;
+            
+            // Clear previous explanations
+            const questionCard = document.getElementById('questionCard');
+            const explanations = questionCard.querySelectorAll('.ai-response');
+            explanations.forEach(exp => exp.remove());
+            
+            loadNextQuestion();
+        }        function loadUserData() {
+            try {
+                if (window.mathAppData) {
+                    const data = window.mathAppData;
+                    
+                    // Load basic data
+                    appState.currentGrade = data.grade;
+                    appState.currentTopic = data.topic;
+                    appState.totalQuestions = data.totalQuestions || 0;
+                    appState.correctAnswers = data.correctAnswers || 0;
+                    appState.streak = data.streak || 0;
+                    appState.score = data.score || 0;
+                    appState.achievements = data.achievements || [];
+                    
+                    // Load student profile
+                    if (data.studentProfile) {
+                        appState.studentProfile = { ...appState.studentProfile, ...data.studentProfile };
+                        
+                        // Show profile if it exists
+                        if (appState.studentProfile.name) {
+                            document.getElementById('profileSetup').style.display = 'none';
+                            document.getElementById('profileDisplay').style.display = 'block';
+                            updateProfileDisplay();
+                        }
+                    }
+                    
+                    // Load session and progress data
+                    if (data.sessionData) {
+                        appState.sessionData = { ...appState.sessionData, ...data.sessionData };
+                    }
+                    
+                    if (data.progressTracking) {
+                        appState.progressTracking = { ...appState.progressTracking, ...data.progressTracking };
+                    }
+                    
+                    updateStats();
+                    updateAchievements();
+                    updateAdaptiveDisplay();
+                }
+            } catch (e) {
+                console.log('Data loading not available');
+            }
+        }
+
+        // Enhanced Analytics Update
+        function updateAnalytics() {
+            const strengthsWeaknesses = document.getElementById('strengthsWeaknesses');
+            
+            if (appState.totalQuestions >= 5) {
+                const accuracy = (appState.correctAnswers / appState.totalQuestions) * 100;
+                let analysis = '';
+                
+                if (accuracy >= 80) {
+                    analysis = '💪 <strong>Strengths:</strong> You\'re doing great! Keep up the excellent work.<br>';
+                } else if (accuracy >= 60) {
+                    analysis = '👍 <strong>Progress:</strong> Good work! Focus on reviewing incorrect answers.<br>';
+                } else {
+                    analysis = '📚 <strong>Focus Area:</strong> Take your time and review fundamentals.<br>';
+                }
+                
+                if (appState.streak >= 5) {
+                    analysis += '🔥 <strong>Hot Streak:</strong> You\'re on fire! Great consistency.';
+                } else {
+                    analysis += '💡 <strong>Tip:</strong> Try to build longer streaks by double-checking answers.';
+                }
+                
+                // Add personalized recommendations based on student profile
+                if (appState.studentProfile.learningPace === 'slow') {
+                    analysis += '<br>⏰ <strong>Pace Tip:</strong> Take breaks every 15 minutes to maintain focus.';
+                } else if (appState.studentProfile.learningPace === 'fast') {
+                    analysis += '<br>🚀 <strong>Challenge:</strong> Try solving problems using multiple methods.';
+                }
+                
+                strengthsWeaknesses.innerHTML = analysis;
+            } else {
+                strengthsWeaknesses.innerHTML = 'Complete some practice questions to see your personalized analytics!';
+            }
+            
+            // Update detailed analytics
+            updateDetailedAnalytics();
+        }
+
+        function updateDetailedAnalytics() {
+            // Update session time
+            const avgTime = appState.totalQuestions > 0 ? Math.round(appState.totalQuestions * 1.5 / appState.totalQuestions * 10) / 10 : 0;
+            document.getElementById('avgSessionTime').textContent = avgTime;
+            
+            // Peak learning time (simulated)
+            const hour = new Date().getHours();
+            let peakTime = 'Morning';
+            if (hour >= 12 && hour < 17) peakTime = 'Afternoon';
+            else if (hour >= 17) peakTime = 'Evening';
+            document.getElementById('peakHours').textContent = peakTime;
+            
+            // Consistency score based on regular usage
+            const consistencyScore = Math.min(100, Math.round((appState.totalQuestions / 50) * 100));
+            document.getElementById('consistencyScore').textContent = consistencyScore + '%';
+            
+            // Topics mastered (strong areas)
+            document.getElementById('focusAreas').textContent = appState.studentProfile.strongAreas.length;
+            
+            // Update accuracy in main analytics
+            const accuracy = appState.totalQuestions > 0 ? 
+                Math.round((appState.correctAnswers / appState.totalQuestions) * 100) : 0;
+            document.getElementById('accuracy').textContent = accuracy + '%';
+            
+            // Calculate time spent today (simulated)
+            const timeSpent = Math.floor(appState.totalQuestions * 1.5);
+            document.getElementById('timeSpent').textContent = timeSpent;
+            
+            // Topics completed (strong areas count)
+            document.getElementById('topicsCompleted').textContent = appState.studentProfile.strongAreas.length;
+            
+            // Weekly goal progress
+            const weeklyGoal = Math.min(100, Math.round((timeSpent / 150) * 100)); // Target: 150 minutes per week
+            document.getElementById('weeklyGoal').textContent = weeklyGoal + '%';
+        }
+
+        // Notification System for Parents and Teachers
+        function sendProgressAlert(type, message) {
+            // In a real app, this would send actual notifications
+            const alertTypes = {
+                'parent': '👨‍👩‍👧‍👦 Parent Alert',
+                'teacher': '👩‍🏫 Teacher Alert', 
+                'student': '📱 Student Reminder'
+            };
+            
+            console.log(`${alertTypes[type]}: ${message}`);
+            
+            // Show in-app notification
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 60px;
+                right: 20px;
+                background: #4c51bf;
+                color: white;
+                padding: 15px 20px;
+                border-radius: 10px;
+                max-width: 300px;
+                z-index: 1000;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+                animation: slideIn 0.3s ease;
+            `;
+            notification.innerHTML = `
+                <strong>${alertTypes[type]}</strong><br>
+                ${message}
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 5000);
+        }
+
+        // Smart Recommendations Engine
+        function generateSmartRecommendations() {
+            const recommendations = [];
+            const accuracy = appState.totalQuestions > 0 ? (appState.correctAnswers / appState.totalQuestions) : 0;
+            const studyTime = Math.floor(appState.totalQuestions * 1.5);
+            
+            // Performance-based recommendations
+            if (accuracy < 0.6) {
+                recommendations.push({
+                    type: 'study',
+                    priority: 'high',
+                    message: 'Focus on fundamental concepts before advancing',
+                    action: 'Review basics in ' + (appState.currentTopic || 'current topic')
+                });
+                
+                // Alert parent if struggling
+                if (appState.studentProfile.parentEmail) {
+                    sendProgressAlert('parent', `${appState.studentProfile.name} may need extra support with ${appState.currentTopic || 'current math topics'}. Current accuracy: ${Math.round(accuracy * 100)}%`);
+                }
+            }
+            
+            // Time-based recommendations
+            if (studyTime < 20 && appState.totalQuestions > 0) {
+                recommendations.push({
+                    type: 'engagement',
+                    priority: 'medium',
+                    message: 'Try to spend at least 20-30 minutes daily on math practice',
+                    action: 'Set a daily study reminder'
+                });
+            }
+            
+            // Streak-based recommendations
+            if (appState.streak === 0 && appState.totalQuestions > 5) {
+                recommendations.push({
+                    type: 'motivation',
+                    priority: 'medium',
+                    message: 'Take your time and read questions carefully',
+                    action: 'Focus on accuracy over speed'
+                });
+            }
+            
+            // Progress-based recommendations
+            if (appState.studentProfile.strongAreas.length >= 3) {
+                recommendations.push({
+                    type: 'advancement',
+                    priority: 'low',
+                    message: 'Great progress! Consider exploring more advanced topics',
+                    action: 'Try challenge questions or next grade level'
+                });
+            }
+            
+            return recommendations;
+        }
+
+        // Adaptive Difficulty Adjustment
+        function adjustDifficultyBasedOnPerformance() {
+            if (appState.totalQuestions < 10) return; // Need enough data
+            
+            const recentAccuracy = appState.correctAnswers / appState.totalQuestions;
+            const oldDifficulty = appState.studentProfile.difficulty;
+            
+            // Adjust difficulty based on performance patterns
+            if (recentAccuracy > 0.85 && appState.streak >= 7) {
+                if (appState.studentProfile.difficulty === 'below') {
+                    appState.studentProfile.difficulty = 'grade-level';
+                } else if (appState.studentProfile.difficulty === 'grade-level') {
+                    appState.studentProfile.difficulty = 'above';
+                }
+            } else if (recentAccuracy < 0.5) {
+                if (appState.studentProfile.difficulty === 'above') {
+                    appState.studentProfile.difficulty = 'grade-level';
+                } else if (appState.studentProfile.difficulty === 'grade-level') {
+                    appState.studentProfile.difficulty = 'below';
+                }
+            }
+            
+            // Notify if difficulty changed
+            if (oldDifficulty !== appState.studentProfile.difficulty) {
+                const difficultyNames = {
+                    'below': 'Foundation Level',
+                    'grade-level': 'Grade Level', 
+                    'above': 'Advanced Level'
+                };
+                
+                sendProgressAlert('student', 
+                    `Difficulty adjusted to ${difficultyNames[appState.studentProfile.difficulty]} based on your performance!`
+                );
+                
+                updateAdaptiveDisplay();
+            }
+        }
+
+        // Parent Dashboard Simulation
+        function simulateParentDashboard() {
+            return {
+                studentName: appState.studentProfile.name || 'Demo Student',
+                grade: appState.currentGrade || 10,
+                thisWeek: {
+                    questionsCompleted: appState.totalQuestions,
+                    timeSpent: Math.floor(appState.totalQuestions * 1.5),
+                    accuracy: appState.totalQuestions > 0 ? Math.round((appState.correctAnswers / appState.totalQuestions) * 100) : 0,
+                    topicsStudied: appState.sessionData.topicsStudied.length,
+                    strugglingAreas: appState.studentProfile.weakAreas,
+                    strengths: appState.studentProfile.strongAreas
+                },
+                trends: {
+                    improving: appState.streak > 3,
+                    consistent: appState.totalQuestions > 20,
+                    needsSupport: (appState.correctAnswers / Math.max(appState.totalQuestions, 1)) < 0.6
+                },
+                recommendations: generateSmartRecommendations()
+            };
+        }
+
+        // Teacher Analytics Dashboard
+        function generateTeacherInsights() {
+            return {
+                classOverview: {
+                    totalStudents: 15, // Simulated
+                    activeThisWeek: 12,
+                    averageAccuracy: 78,
+                    totalQuestionsClass: 450,
+                    strugglingStudents: 3
+                },
+                topicAnalysis: {
+                    strongTopics: ['Linear Equations', 'Basic Algebra'],
+                    weakTopics: ['Quadratic Functions', 'Trigonometry'],
+                    recommendedFocus: 'Quadratic equations need more practice time'
+                },
+                individualAlerts: [
+                    { student: 'Current Student', issue: 'Low accuracy in current topic', priority: 'medium' }
+                ],
+                suggestedActions: [
+                    'Schedule group review session for quadratics',
+                    'Provide additional practice materials',
+                    'Consider peer tutoring pairs'
+                ]
+            };
+        }
+
+        // Initialize enhanced features
+        function initializeEnhancedFeatures() {
+            // Set up periodic progress checks
+            setInterval(() => {
+                adjustDifficultyBasedOnPerformance();
+                updateProgressTracking();
+                
+                // Generate recommendations every 5 minutes of activity
+                if (appState.totalQuestions > 0 && appState.totalQuestions % 5 === 0) {
+                    const recommendations = generateSmartRecommendations();
+                    if (recommendations.length > 0 && recommendations[0].priority === 'high') {
+                        sendProgressAlert('student', recommendations[0].message);
+                    }
+                }
+            }, 60000); // Check every minute
+            
+            // Auto-update analytics every 30 seconds
+            setInterval(() => {
+                updateDetailedAnalytics();
+                updateProgressChart();
+            }, 30000);
+        }
+
+        // Initialize app
+        updateConnectionStatus();
+        updateAchievements();
+        initializeEnhancedFeatures();        // Student Profile Management
+        function saveStudentProfile() {
+            const name = document.getElementById('studentName').value.trim();
+            const studentId = document.getElementById('studentId').value.trim();
+            const parentEmail = document.getElementById('parentEmail').value.trim();
+            const teacherCode = document.getElementById('teacherCode').value.trim();
+            
+            if (!name || !studentId) {
+                alert('Please enter student name and ID');
+                return;
+            }
+            
+            appState.studentProfile.name = name;
+            appState.studentProfile.studentId = studentId;
+            appState.studentProfile.parentEmail = parentEmail;
+            appState.studentProfile.teacherCode = teacherCode;
+            
+            // Initialize adaptive settings based on initial assessment
+            performInitialAssessment();
+            
+            document.getElementById('profileSetup').style.display = 'none';
+            document.getElementById('profileDisplay').style.display = 'block';
+            updateProfileDisplay();
+            
+            saveUserData();
+            alert('Profile saved successfully! The app will now adapt to your learning style.');
+        }
+
+        function editProfile() {
+            document.getElementById('profileSetup').style.display = 'block';
+            document.getElementById('profileDisplay').style.display = 'none';
+        }
+
+        function updateProfileDisplay() {
+            document.getElementById('displayName').textContent = appState.studentProfile.name;
+            document.getElementById('displayPace').textContent = appState.studentProfile.learningPace;
+            document.getElementById('displayLevel').textContent = appState.studentProfile.difficulty;
+        }
+
+        // Initial Assessment for Adaptive Learning
+        function performInitialAssessment() {
+            // Simulate initial assessment based on first few questions
+            setTimeout(() => {
+                if (appState.totalQuestions >= 5) {
+                    const accuracy = appState.correctAnswers / appState.totalQuestions;
+                    
+                    // Adjust difficulty based on performance
+                    if (accuracy > 0.8) {
+                        appState.studentProfile.difficulty = 'above';
+                        appState.studentProfile.learningPace = 'fast';
+                    } else if (accuracy < 0.5) {
+                        appState.studentProfile.difficulty = 'below';
+                        appState.studentProfile.learningPace = 'slow';
+                        appState.studentProfile.adaptiveSettings.hintsEnabled = true;
+                        appState.studentProfile.adaptiveSettings.questionDelay = 5000;
+                    } else {
+                        appState.studentProfile.difficulty = 'grade-level';
+                        appState.studentProfile.learningPace = 'medium';
+                    }
+                    
+                    updateAdaptiveDisplay();
+                    generatePersonalizedRecommendations();
+                }
+            }, 1000);
+        }
+
+        // Adaptive Learning Algorithm
+        function adaptQuestion(topic, baseQuestion) {
+            const difficulty = appState.studentProfile.difficulty;
+            const pace = appState.studentProfile.learningPace;
+            
+            let adaptedQuestion = { ...baseQuestion };
+            
+            // Adjust based on difficulty level
+            if (difficulty === 'below') {
+                adaptedQuestion.hints = [
+                    "Remember the basic formula",
+                    "Try breaking the problem into smaller steps",
+                    "What operation should we do first?"
+                ];
+                adaptedQuestion.timeLimit = null; // No time pressure
+            } else if (difficulty === 'above') {
+                adaptedQuestion.explanation = adaptedQuestion.explanation + "\n\nChallenge: Can you solve this using an alternative method?";
+                adaptedQuestion.bonus = true;
+            }
+            
+            // Adjust based on pace
+            if (pace === 'slow') {
+                adaptedQuestion.extraGuidance = true;
+                adaptedQuestion.stepByStep = true;
+            }
+            
+            return adaptedQuestion;
+        }
+
+        function updateAdaptiveDisplay() {
+            document.getElementById('currentDifficulty').textContent = 
+                appState.studentProfile.difficulty.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
+            document.getElementById('learningPace').textContent = 
+                appState.studentProfile.learningPace.charAt(0).toUpperCase() + appState.studentProfile.learningPace.slice(1);
+            
+            // Recommend daily study time based on pace
+            const recommendedMinutes = {
+                'slow': 45,
+                'medium': 30,
+                'fast': 20
+            };
+            document.getElementById('recommendedTime').textContent = recommendedMinutes[appState.studentProfile.learningPace];
+            
+            // Suggest next topic based on performance
+            if (appState.studentProfile.weakAreas.length > 0) {
+                document.getElementById('nextTopic').textContent = appState.studentProfile.weakAreas[0];
+            }
+        }
+
+        function generatePersonalizedRecommendations() {
+            const recommendations = document.getElementById('adaptiveRecommendations');
+            const pace = appState.studentProfile.learningPace;
+            const difficulty = appState.studentProfile.difficulty;
+            
+            let content = '<h5>📋 Your Personalized Study Plan:</h5>';
+            
+            if (pace === 'slow') {
+                content += `
+                    <p>• Take 5-minute breaks every 15 minutes</p>
+                    <p>• Focus on one concept at a time</p>
+                    <p>• Use hints when available</p>
+                    <p>• Review previous topics weekly</p>
+                `;
+            } else if (pace === 'fast') {
+                content += `
+                    <p>• Try challenge problems for bonus points</p>
+                    <p>• Explore multiple solution methods</p>
+                    <p>• Help explain concepts to others</p>
+                    <p>• Move to advanced topics when ready</p>
+                `;
+            } else {
+                content += `
+                    <p>• Maintain steady 30-minute sessions</p>
+                    <p>• Balance practice with new concepts</p>
+                    <p>• Review weekly progress reports</p>
+                    <p>• Set achievable daily goals</p>
+                `;
+            }
+            
+            if (difficulty === 'below') {
+                content += `<p><strong>Extra Support:</strong> Focus on fundamentals first, use visual aids, practice basic operations daily</p>`;
+            } else if (difficulty === 'above') {
+                content += `<p><strong>Advanced Path:</strong> Explore extension activities, consider grade-level acceleration, mentor other students</p>`;
+            }
+            
+            recommendations.innerHTML = content;
+        }
+
+        // Teacher Dashboard Functions
+        function accessTeacherDashboard() {
+            const password = document.getElementById('teacherPassword').value;
+            
+            // Simple password check (in real app, this would be secure authentication)
+            if (password === 'teacher123' || password === 'demo') {
+                document.getElementById('teacherDashboard').style.display = 'block';
+                alert('Welcome to Teacher Dashboard!');
+            } else {
+                alert('Invalid teacher access code. Try "demo" for demonstration.');
+            }
+        }
+
+        function generateClassReport() {
+            const reportHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 800px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <h3>👩‍🏫 Class Progress Report - Grade ${appState.currentGrade || 10}</h3>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0;">
+                            <div style="background: #e6fffa; padding: 15px; border-radius: 10px;">
+                                <h4>📊 Class Overview</h4>
+                                <p><strong>Total Students:</strong> 15</p>
+                                <p><strong>Active This Week:</strong> 12</p>
+                                <p><strong>Average Accuracy:</strong> 78%</p>
+                                <p><strong>Total Hours Studied:</strong> 45.5</p>
+                            </div>
+                            <div style="background: #fff5f5; padding: 15px; border-radius: 10px;">
+                                <h4>⚠️ Students Needing Support</h4>
+                                <p>• Sarah M. - Struggling with quadratics</p>
+                                <p>• John D. - Low engagement (2 sessions)</p>
+                                <p>• Lisa K. - Below grade level performance</p>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>📈 Topic Performance Analysis</h4>
+                            <div style="background: #f8fafc; padding: 15px; border-radius: 10px;">
+                                <p><strong>Strongest Topics:</strong> Linear Equations (85%), Basic Algebra (82%)</p>
+                                <p><strong>Challenging Topics:</strong> Quadratic Functions (65%), Trigonometry (58%)</p>
+                                <p><strong>Recommendation:</strong> Plan extra sessions on quadratics and trig basics</p>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>🎯 Suggested Actions</h4>
+                            <ul style="background: #f0fff4; padding: 15px; border-radius: 10px;">
+                                <li>Schedule peer tutoring for struggling students</li>
+                                <li>Create additional practice materials for quadratics</li>
+                                <li>Consider slowing pace for current topic coverage</li>
+                                <li>Send parent notifications for low-engagement students</li>
+                            </ul>
+                        </div>
+                        
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button class="btn-primary" onclick="alert('Report exported to teacher portal!')">Export Full Report</button>
+                            <button class="btn-primary" onclick="alert('Parent notifications sent!')">Notify Parents</button>
+                            <button class="btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', reportHTML);
+        }
+
+        function viewStudentProgress() {
+            const progressHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 700px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <h3>👤 Individual Student Progress</h3>
+                        
+                        <div style="margin: 20px 0;">
+                            <select style="padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px; width: 200px;">
+                                <option>Select Student...</option>
+                                <option>Current Student (${appState.studentProfile.name || 'Demo Student'})</option>
+                                <option>Sarah Matthews</option>
+                                <option>John Davis</option>
+                                <option>Lisa Kumar</option>
+                            </select>
+                        </div>
+                        
+                        <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin: 15px 0;">
+                            <h4>📊 ${appState.studentProfile.name || 'Demo Student'} - Grade ${appState.currentGrade || 10}</h4>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 15px 0;">
+                                <div>
+                                    <p><strong>Total Questions:</strong> ${appState.totalQuestions}</p>
+                                    <p><strong>Accuracy Rate:</strong> ${appState.totalQuestions > 0 ? Math.round((appState.correctAnswers/appState.totalQuestions)*100) : 0}%</p>
+                                    <p><strong>Current Streak:</strong> ${appState.streak}</p>
+                                </div>
+                                <div>
+                                    <p><strong>Learning Pace:</strong> ${appState.studentProfile.learningPace}</p>
+                                    <p><strong>Difficulty Level:</strong> ${appState.studentProfile.difficulty}</p>
+                                    <p><strong>Time This Week:</strong> ${Math.floor(appState.totalQuestions * 1.5)} minutes</p>
+                                </div>
+                            </div>
+                            
+                            <div style="margin: 15px 0;">
+                                <p><strong>🎯 Focus Areas:</strong> ${appState.studentProfile.weakAreas.join(', ') || 'Identifying focus areas...'}</p>
+                                <p><strong>💪 Strengths:</strong> ${appState.studentProfile.strongAreas.join(', ') || 'Building strengths profile...'}</p>
+                            </div>
+                            
+                            <div style="background: white; padding: 15px; border-radius: 8px; margin: 10px 0;">
+                                <h5>📈 Recent Activity</h5>
+                                <p>• Completed ${appState.totalQuestions} practice questions</p>
+                                <p>• Current topic: ${appState.currentTopic || 'Not selected'}</p>
+                                <p>• Last active: Today</p>
+                                <p>• Parent contact: ${appState.studentProfile.parentEmail || 'Not provided'}</p>
+                            </div>
+                        </div>
+                        
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button class="btn-primary" onclick="alert('Individual report sent to parent!')">Send Parent Update</button>
+                            <button class="btn-primary" onclick="alert('Study plan adjusted!')">Adjust Study Plan</button>
+                            <button class="btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', progressHTML);
+        }
+
+        function setAssignments() {
+            const assignmentHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 600px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <h3>📝 Set Class Assignment</h3>
+                        
+                        <div style="margin: 20px 0;">
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Assignment Topic:</label>
+                            <select style="width: 100%; padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px;">
+                                <option>Linear Equations</option>
+                                <option>Quadratic Functions</option>
+                                <option>Trigonometry</option>
+                                <option>Geometry</option>
+                                <option>Statistics</option>
+                            </select>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Target Questions:</label>
+                            <input type="number" value="20" min="5" max="100" style="width: 100%; padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px;">
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Due Date:</label>
+                            <input type="date" style="width: 100%; padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px;">
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">Difficulty Level:</label>
+                            <select style="width: 100%; padding: 10px; border: 2px solid #e2e8f0; border-radius: 8px;">
+                                <option>Adaptive (Based on student level)</option>
+                                <option>Below Grade Level</option>
+                                <option>Grade Level</option>
+                                <option>Above Grade Level</option>
+                            </select>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">
+                                <input type="checkbox" checked> Send parent notifications
+                            </label>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">
+                                <input type="checkbox" checked> Track completion in real-time
+                            </label>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600;">
+                                <input type="checkbox"> Require minimum 80% accuracy
+                            </label>
+                        </div>
+                        
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button class="btn-primary" onclick="alert('Assignment created and sent to all students!')">Create Assignment</button>
+                            <button class="btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', assignmentHTML);
+        }
+
+        // Parent Report Generation
+        function generateParentReport() {
+            const currentDate = new Date().toLocaleDateString();
+            const weeklyQuestions = appState.totalQuestions;
+            const weeklyAccuracy = appState.totalQuestions > 0 ? Math.round((appState.correctAnswers / appState.totalQuestions) * 100) : 0;
+            const studyTime = Math.floor(appState.totalQuestions * 1.5);
+            
+            const reportHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 700px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <div style="text-align: center; margin-bottom: 20px;">
+                            <h3>📧 Weekly Progress Report</h3>
+                            <p style="color: #666;">Generated on ${currentDate}</p>
+                        </div>
+                        
+                        <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin: 15px 0;">
+                            <h4>👤 Student: ${appState.studentProfile.name || 'Demo Student'}</h4>
+                            <p><strong>Grade:</strong> ${appState.currentGrade || 10} | <strong>Current Topic:</strong> ${appState.currentTopic || 'Various Topics'}</p>
+                        </div>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0;">
+                            <div style="background: #e6fffa; padding: 15px; border-radius: 10px; text-align: center;">
+                                <div style="font-size: 2em; font-weight: bold; color: #319795;">${studyTime}</div>
+                                <div>Minutes Studied</div>
+                            </div>
+                            <div style="background: #fef5e7; padding: 15px; border-radius: 10px; text-align: center;">
+                                <div style="font-size: 2em; font-weight: bold; color: #d69e2e;">${weeklyQuestions}</div>
+                                <div>Questions Completed</div>
+                            </div>
+                            <div style="background: #f0fff4; padding: 15px; border-radius: 10px; text-align: center;">
+                                <div style="font-size: 2em; font-weight: bold; color: #38a169;">${weeklyAccuracy}%</div>
+                                <div>Accuracy Rate</div>
+                            </div>
+                            <div style="background: #fef2f2; padding: 15px; border-radius: 10px; text-align: center;">
+                                <div style="font-size: 2em; font-weight: bold; color: #e53e3e;">${appState.streak}</div>
+                                <div>Current Streak</div>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>📈 This Week's Performance</h4>
+                            <div style="background: white; border: 1px solid #e2e8f0; padding: 15px; border-radius: 10px;">
+                                <p><strong>🎯 Learning Goals Status:</strong></p>
+                                <p>✅ Daily Practice: ${weeklyQuestions > 35 ? 'Achieved' : 'In Progress'} (Target: 5+ questions/day)</p>
+                                <p>✅ Study Time: ${studyTime > 150 ? 'Exceeded' : 'On Track'} (Target: 20+ min/day)</p>
+                                <p>📊 Accuracy Goal: ${weeklyAccuracy > 75 ? 'Excellent' : weeklyAccuracy > 60 ? 'Good Progress' : 'Needs Support'} (Target: 75%+)</p>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>💪 Strengths & Focus Areas</h4>
+                            <div style="background: #f0fff4; padding: 15px; border-radius: 10px; margin: 10px 0;">
+                                <p><strong>Strengths:</strong></p>
+                                <p>${appState.studentProfile.strongAreas.length > 0 ? appState.studentProfile.strongAreas.join(', ') : 'Building strengths profile through continued practice'}</p>
+                            </div>
+                            <div style="background: #fff5f5; padding: 15px; border-radius: 10px;">
+                                <p><strong>Focus Areas for Next Week:</strong></p>
+                                <p>${appState.studentProfile.weakAreas.length > 0 ? appState.studentProfile.weakAreas.join(', ') : 'Continue current topic mastery'}</p>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>🏆 Achievements This Week</h4>
+                            <div style="background: #fffaf0; padding: 15px; border-radius: 10px;">
+                                ${appState.achievements.length > 0 ? 
+                                    appState.achievements.map(achievement => `<span class="achievement" style="margin: 5px;">${achievement}</span>`).join('') :
+                                    '<p>Keep practicing to earn your first achievements! 🌟</p>'
+                                }
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4>📅 Recommendations for Next Week</h4>
+                            <div style="background: #f8fafc; padding: 15px; border-radius: 10px;">
+                                <ul style="margin: 0; padding-left: 20px;">
+                                    <li>Continue daily practice sessions of ${appState.studentProfile.learningPace === 'slow' ? '15-20' : appState.studentProfile.learningPace === 'fast' ? '20-30' : '20-25'} minutes</li>
+                                    <li>${weeklyAccuracy < 60 ? 'Focus on understanding concepts before speed' : weeklyAccuracy > 85 ? 'Consider advancing to more challenging topics' : 'Maintain current pace and consistency'}</li>
+                                    <li>${appState.studentProfile.difficulty === 'below' ? 'Extra practice on fundamental concepts recommended' : appState.studentProfile.difficulty === 'above' ? 'Explore extension activities and advanced problems' : 'Continue grade-appropriate material'}</li>
+                                    <li>Parent support: ${studyTime < 100 ? 'Encourage consistent daily study time' : 'Celebrate excellent study habits!'}</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div style="background: #e6fffa; padding: 15px; border-radius: 10px; margin: 15px 0;">
+                            <p><strong>📧 Questions or Concerns?</strong></p>
+                            <p>Contact teacher: ${appState.studentProfile.teacherCode ? 'Via class code ' + appState.studentProfile.teacherCode : 'teacher@school.edu'}</p>
+                            <p>Or reply to this report for any specific questions about your child's progress.</p>
+                        </div>
+                        
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button class="btn-primary" onclick="alert('Report emailed to: ${appState.studentProfile.parentEmail || 'parent@email.com'}')">Email Report</button>
+                            <button class="btn-primary" onclick="alert('Report downloaded as PDF')">Download PDF</button>
+                            <button class="btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', reportHTML);
+        }
+
+        // Advanced Progress Tracking
+        function updateProgressTracking() {
+            // Track session data
+            if (!appState.sessionData.startTime) {
+                appState.sessionData.startTime = Date.now();
+            }
+            
+            // Update time spent per topic
+            if (appState.currentTopic) {
+                if (!appState.sessionData.timeSpentPerTopic[appState.currentTopic]) {
+                    appState.sessionData.timeSpentPerTopic[appState.currentTopic] = 0;
+                }
+                appState.sessionData.timeSpentPerTopic[appState.currentTopic] += 1;
+            }
+            
+            // Identify struggling concepts
+            if (appState.currentQuestion && appState.totalQuestions > 0) {
+                const recentAccuracy = appState.correctAnswers / appState.totalQuestions;
+                if (recentAccuracy < 0.6 && appState.currentTopic) {
+                    if (!appState.sessionData.strugglingConcepts.includes(appState.currentTopic)) {
+                        appState.sessionData.strugglingConcepts.push(appState.currentTopic);
+                        appState.studentProfile.weakAreas.push(appState.currentTopic);
+                    }
+                } else if (recentAccuracy > 0.8 && appState.currentTopic) {
+                    if (!appState.studentProfile.strongAreas.includes(appState.currentTopic)) {
+                        appState.studentProfile.strongAreas.push(appState.currentTopic);
+                    }
+                }
+            }
+            
+            updateFocusPlan();
+        }
+
+        function updateFocusPlan() {
+            const focusPlan = document.getElementById('focusPlan');
+            
+            if (appState.totalQuestions < 5) {
+                focusPlan.innerHTML = '<div class="loading-placeholder">Complete more practice to generate your focus plan...</div>';
+                return;
+            }
+            
+            const accuracy = appState.correctAnswers / appState.totalQuestions;
+            let plan = '<h5>🎯 Your Personalized Focus Plan:</h5>';
+            
+            // Priority 1: Address weak areas
+            if (appState.studentProfile.weakAreas.length > 0) {
+                plan += `<div style="background: #fef2f2; padding: 10px; border-radius: 8px; margin: 10px 0;">
+                    <strong>🚨 Priority Focus:</strong> ${appState.studentProfile.weakAreas[0]}<br>
+                    <small>Spend 15-20 minutes daily on this topic</small>
+                </div>`;
+            }
+            
+            // Priority 2: Maintain strengths
+            if (appState.studentProfile.strongAreas.length > 0) {
+                plan += `<div style="background: #f0fff4; padding: 10px; border-radius: 8px; margin: 10px 0;">
+                    <strong>💪 Maintain Strength:</strong> ${appState.studentProfile.strongAreas[0]}<br>
+                    <small>Review weekly to keep skills sharp</small>
+                </div>`;
+            }
+            
+            // Priority 3: Next learning goal
+            const currentGrade = appState.currentGrade || 10;
+            const nextTopics = capsTopics[currentGrade] || [];
+            const unPracticedTopics = nextTopics.filter(topic => 
+                !appState.studentProfile.strongAreas.includes(topic) && 
+                !appState.studentProfile.weakAreas.includes(topic)
+            );
+            
+            if (unPracticedTopics.length > 0) {
+                plan += `<div style="background: #fffaf0; padding: 10px; border-radius: 8px; margin: 10px 0;">
+                    <strong>🌟 Next Challenge:</strong> ${unPracticedTopics[0]}<br>
+                    <small>Ready to explore when current topics are mastered</small>
+                </div>`;
+            }
+            
+            focusPlan.innerHTML = plan;
+        }
+
+        // Enhanced Progress Chart (Simple Canvas Implementation)
+        function updateProgressChart() {
+            const canvas = document.getElementById('progressChart');
+            if (!canvas || !canvas.getContext) return;
+            
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width = 300;
+            const height = canvas.height = 150;
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, width, height);
+            
+            // Draw background
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Sample data points (in real app, this would be historical data)
+            const dataPoints = [];
+            for (let i = 0; i < 7; i++) {
+                const accuracy = Math.max(0, Math.min(100, 
+                    (appState.totalQuestions > 0 ? (appState.correctAnswers / appState.totalQuestions) * 100 : 0) +
+                    (Math.random() - 0.5) * 20
+                ));
+                dataPoints.push(accuracy);
+            }
+            
+            // Draw grid lines
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 5; i++) {
+                const y = (height / 5) * i;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+            
+            // Draw progress line
+            if (dataPoints.length > 1) {
+                ctx.strokeStyle = '#4c51bf';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                
+                dataPoints.forEach((point, index) => {
+                    const x = (width / (dataPoints.length - 1)) * index;
+                    const y = height - (point / 100) * height;
+                    
+                    if (index === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                });
+                
+                ctx.stroke();
+                
+                // Draw data points
+                ctx.fillStyle = '#4c51bf';
+                dataPoints.forEach((point, index) => {
+                    const x = (width / (dataPoints.length - 1)) * index;
+                    const y = height - (point / 100) * height;
+                    
+                    ctx.beginPath();
+                    ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                    ctx.fill();
+                });
+            }
+            
+            // Add labels
+            ctx.fillStyle = '#4a5568';
+            ctx.font = '12px Arial';
+            ctx.fillText('Progress Over Time', 10, 20);
+            ctx.fillText('0%', 5, height - 5);
+            ctx.fillText('100%', 5, 15);
+        }
+
+        // Export Detailed Report
+        function exportProgressReport() {
+            const reportData = {
+                student: appState.studentProfile.name || 'Demo Student',
+                grade: appState.currentGrade,
+                totalQuestions: appState.totalQuestions,
+                correctAnswers: appState.correctAnswers,
+                accuracy: appState.totalQuestions > 0 ? Math.round((appState.correctAnswers / appState.totalQuestions) * 100) : 0,
+                timeSpent: Math.floor(appState.totalQuestions * 1.5),
+                strongAreas: appState.studentProfile.strongAreas,
+                weakAreas: appState.studentProfile.weakAreas,
+                learningPace: appState.studentProfile.learningPace,
+                difficulty: appState.studentProfile.difficulty,
+                achievements: appState.achievements,
+                generatedDate: new Date().toLocaleDateString()
+            };
+            
+            // In a real app, this would export to PDF or send to server
+            const reportJSON = JSON.stringify(reportData, null, 2);
+            
+            // Show report preview
+            const reportHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 600px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <h3>📊 Detailed Progress Report Export</h3>
+                        <div style="background: #f8fafc; padding: 15px; border-radius: 10px; margin: 15px 0; font-family: monospace; font-size: 12px; overflow-x: auto;">
+                            <pre>${reportJSON}</pre>
+                        </div>
+                        <p style="color: #666; margin: 15px 0;">This detailed report includes all learning analytics, progress tracking, and personalized recommendations.</p>
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button class="btn-primary" onclick="alert('Report exported successfully!')">Download Report</button>
+                            <button class="btn-primary" onclick="alert('Report shared with teacher and parent!')">Share Report</button>
+                            <button class="btn-primary" onclick="this.parentElement.parentElement.parentElement.remove()">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', reportHTML);
+        }<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MathAI - Your Personal Math Tutor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            padding: 20px 0;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .subtitle {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .app-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+        }
+
+        .card h3 {
+            color: #4c51bf;
+            margin-bottom: 15px;
+            font-size: 1.4em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .icon {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(45deg, #4c51bf, #667eea);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .grade-selector, .topic-selector {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .grade-btn, .topic-btn {
+            padding: 12px 15px;
+            border: 2px solid #e2e8f0;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        .grade-btn:hover, .topic-btn:hover, .grade-btn.active, .topic-btn.active {
+            background: #4c51bf;
+            color: white;
+            border-color: #4c51bf;
+            transform: scale(1.05);
+        }
+
+        .practice-area {
+            display: none;
+            margin-top: 20px;
+        }
+
+        .practice-area.active {
+            display: block;
+        }
+
+        .question-card {
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 20px;
+            margin: 15px 0;
+            border-left: 4px solid #4c51bf;
+        }
+
+        .question {
+            font-size: 1.2em;
+            margin-bottom: 15px;
+            color: #2d3748;
+        }
+
+        .answer-options {
+            display: grid;
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .answer-btn {
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: left;
+        }
+
+        .answer-btn:hover {
+            border-color: #4c51bf;
+            background: #f7fafc;
+        }
+
+        .answer-btn.correct {
+            background: #68d391;
+            border-color: #38a169;
+            color: white;
+        }
+
+        .answer-btn.incorrect {
+            background: #fc8181;
+            border-color: #e53e3e;
+            color: white;
+        }
+
+        .ai-tutor {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        .ai-response {
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+            backdrop-filter: blur(10px);
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 15px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4c51bf, #667eea);
+            transition: width 0.3s ease;
+            border-radius: 10px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .stat-card {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .stat-number {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #68d391;
+        }
+
+        .achievement {
+            display: inline-block;
+            background: #ffd700;
+            color: #333;
+            padding: 5px 10px;
+            border-radius: 15px;
+            margin: 5px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+
+        .online {
+            background: #68d391;
+            color: white;
+        }
+
+        .offline {
+            background: #fc8181;
+            color: white;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #4c51bf, #667eea);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+        }
+
+        .input-group {
+            margin: 15px 0;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #4a5568;
+        }
+
+        .input-group input, .input-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 1em;
+        }
+
+        .input-group input:focus, .input-group textarea:focus {
+            outline: none;
+            border-color: #4c51bf;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .app-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="offline-indicator" id="connectionStatus">
+        <span id="statusText">🟢 Online</span>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🤖 MathAI Tutor</h1>
+            <p class="subtitle">CAPS-Aligned Mathematics Learning for Grades 8-12</p>
+        </div>
+
+        <div class="app-grid">
+            <!-- Student Profile Setup -->
+            <div class="card">
+                <h3><span class="icon">👤</span> Student Profile</h3>
+                <div id="profileSetup">
+                    <div class="input-group">
+                        <label for="studentName">Student Name:</label>
+                        <input type="text" id="studentName" placeholder="Enter full name">
+                    </div>
+                    <div class="input-group">
+                        <label for="studentId">Student ID:</label>
+                        <input type="text" id="studentId" placeholder="School ID number">
+                    </div>
+                    <div class="input-group">
+                        <label for="parentEmail">Parent/Guardian Email:</label>
+                        <input type="email" id="parentEmail" placeholder="parent@email.com">
+                    </div>
+                    <div class="input-group">
+                        <label for="teacherCode">Teacher Class Code:</label>
+                        <input type="text" id="teacherCode" placeholder="Enter teacher's class code">
+                    </div>
+                    <button class="btn-primary" onclick="saveStudentProfile()">Save Profile</button>
+                </div>
+                
+                <div id="profileDisplay" style="display: none;">
+                    <div style="background: #f8fafc; padding: 15px; border-radius: 10px; margin: 10px 0;">
+                        <p><strong>Student:</strong> <span id="displayName"></span></p>
+                        <p><strong>Learning Pace:</strong> <span id="displayPace"></span></p>
+                        <p><strong>Current Level:</strong> <span id="displayLevel"></span></p>
+                        <button class="btn-primary" onclick="editProfile()" style="margin-top: 10px;">Edit Profile</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Adaptive Learning Controls -->
+            <div class="card">
+                <h3><span class="icon">🧠</span> Adaptive Learning</h3>
+                <p>The app adjusts to your learning style and pace</p>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number" id="currentDifficulty">Grade Level</div>
+                        <div>Current Difficulty</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="learningPace">Medium</div>
+                        <div>Learning Pace</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="recommendedTime">30</div>
+                        <div>Daily Minutes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="nextTopic">-</div>
+                        <div>Next Focus</div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <h4>🎯 Personalized Recommendations:</h4>
+                    <div id="adaptiveRecommendations" style="background: #f0fff4; padding: 15px; border-radius: 10px; margin: 10px 0;">
+                        Complete your profile to get personalized recommendations!
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teacher Dashboard Access -->
+            <div class="card">
+                <h3><span class="icon">👩‍🏫</span> Teacher Dashboard</h3>
+                <p>Teachers can monitor student progress and provide targeted support</p>
+                
+                <div class="input-group">
+                    <label for="teacherPassword">Teacher Access Code:</label>
+                    <input type="password" id="teacherPassword" placeholder="Enter teacher password">
+                </div>
+                <button class="btn-primary" onclick="accessTeacherDashboard()">Access Teacher View</button>
+                
+                <div id="teacherDashboard" style="display: none; margin-top: 20px;">
+                    <div style="background: #e6fffa; padding: 20px; border-radius: 10px;">
+                        <h4>👩‍🏫 Teacher Dashboard</h4>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-number">15</div>
+                                <div>Active Students</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-number">87%</div>
+                                <div>Class Average</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-number">3</div>
+                                <div>Need Support</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-number">12</div>
+                                <div>Reports Generated</div>
+                            </div>
+                        </div>
+                        
+                        <div style="margin-top: 20px;">
+                            <button class="btn-primary" onclick="generateClassReport()">Generate Class Report</button>
+                            <button class="btn-primary" onclick="viewStudentProgress()" style="margin-left: 10px;">View Individual Progress</button>
+                            <button class="btn-primary" onclick="setAssignments()" style="margin-left: 10px;">Set Assignments</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Parent Progress Tracking -->
+            <div class="card">
+                <h3><span class="icon">👨‍👩‍👧‍👦</span> Parent Progress Updates</h3>
+                <p>Weekly progress reports sent to parents/guardians</p>
+                
+                <div style="background: #fff5f5; padding: 15px; border-radius: 10px; margin: 15px 0;">
+                    <h4>📧 Latest Parent Report (This Week):</h4>
+                    <div style="margin: 10px 0;">
+                        <p><strong>Study Time:</strong> 4.5 hours (Goal: 3.5 hours) ✅</p>
+                        <p><strong>Questions Completed:</strong> 67 (Goal: 50) ✅</p>
+                        <p><strong>Accuracy Rate:</strong> 78% (Improving from 65%) 📈</p>
+                        <p><strong>Focus Areas:</strong> Quadratic Equations, Trigonometry</p>
+                        <p><strong>Strengths:</strong> Linear Algebra, Basic Geometry</p>
+                    </div>
+                    <button class="btn-primary" onclick="generateParentReport()">Generate New Report</button>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <h4>🔔 Alert Settings for Parents:</h4>
+                    <div style="display: grid; gap: 10px;">
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" checked> Daily study time alerts
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" checked> Weekly progress summaries
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox"> Struggling concept alerts
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" checked> Achievement notifications
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Tutor -->
+            <div class="card">
+                <h3><span class="icon">🤖</span> AI Math Tutor</h3>
+                <p>Ask me any math question or get help with problems!</p>
+                
+                <div class="input-group">
+                    <label for="mathQuestion">Your Math Question:</label>
+                    <textarea id="mathQuestion" rows="3" placeholder="e.g., How do I solve quadratic equations? or Help me with this problem: x² + 5x + 6 = 0"></textarea>
+                </div>
+                
+                <button class="btn-primary" onclick="askAITutor()">Get AI Help</button>
+                
+                <div class="ai-tutor" id="aiResponse" style="display: none;">
+                    <h4>🤖 AI Tutor Response:</h4>
+                    <div class="ai-response" id="aiResponseText"></div>
+                </div>
+            </div>
+
+            <!-- Practice Section -->
+            <div class="card">
+                <h3><span class="icon">📝</span> Practice Problems</h3>
+                <p>Interactive practice with instant feedback</p>
+                
+                <button class="btn-primary" onclick="startPractice()" id="practiceBtn">Start Practice Session</button>
+                
+                <div class="practice-area" id="practiceArea">
+                    <div class="question-card" id="questionCard">
+                        <div class="question" id="currentQuestion"></div>
+                        <div class="answer-options" id="answerOptions"></div>
+                        <button class="btn-primary" onclick="nextQuestion()" id="nextBtn" style="display: none;">Next Question</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress & Gamification -->
+            <div class="card">
+                <h3><span class="icon">🏆</span> Your Progress</h3>
+                
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number" id="questionsAnswered">0</div>
+                        <div>Questions Answered</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="correctAnswers">0</div>
+                        <div>Correct Answers</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="currentStreak">0</div>
+                        <div>Current Streak</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="totalPoints">0</div>
+                        <div>Points Earned</div>
+                    </div>
+                </div>
+                
+                <div id="achievements">
+                    <h4 style="margin: 15px 0 10px 0;">🏅 Achievements:</h4>
+                    <div id="achievementsList"></div>
+                </div>
+            </div>
+
+            <!-- Grade Selection -->
+            <div class="card">
+                <h3><span class="icon">📚</span> Select Your Grade</h3>
+                <div class="grade-selector">
+                    <button class="grade-btn" data-grade="8">Grade 8</button>
+                    <button class="grade-btn" data-grade="9">Grade 9</button>
+                    <button class="grade-btn" data-grade="10">Grade 10</button>
+                    <button class="grade-btn" data-grade="11">Grade 11</button>
+                    <button class="grade-btn" data-grade="12">Grade 12</button>
+                </div>
+                
+                <div id="topicSelection" style="display: none;">
+                    <h4 style="margin: 20px 0 10px 0; color: #4a5568;">Choose Topic:</h4>
+                    <div class="topic-selector" id="topicButtons"></div>
+                </div>
+            </div>
+
+            <!-- Detailed Progress Analytics -->
+            <div class="card">
+                <h3><span class="icon">📈</span> Detailed Progress Analytics</h3>
+                
+                <div style="margin: 20px 0;">
+                    <h4>📊 Learning Trajectory</h4>
+                    <div style="background: #f8fafc; padding: 15px; border-radius: 10px;">
+                        <canvas id="progressChart" width="300" height="150" style="max-width: 100%;"></canvas>
+                    </div>
+                </div>
+                
+                <div style="margin: 20px 0;">
+                    <h4>⏱️ Time Management Analysis</h4>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-number" id="avgSessionTime">0</div>
+                            <div>Avg Session (min)</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="peakHours">-</div>
+                            <div>Peak Learning Time</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="consistencyScore">0%</div>
+                            <div>Consistency Score</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="focusAreas">0</div>
+                            <div>Topics Mastered</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="margin: 20px 0;">
+                    <h4>🎯 Personalized Focus Plan</h4>
+                    <div id="focusPlan" style="background: #fffaf0; padding: 15px; border-radius: 10px;">
+                        <div class="loading-placeholder">Complete more practice to generate your focus plan...</div>
+                    </div>
+                </div>
+                
+                <button class="btn-primary" onclick="exportProgressReport()">Export Detailed Report</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // App State Management
+        let appState = {
+            currentGrade: null,
+            currentTopic: null,
+            currentQuestion: null,
+            questionIndex: 0,
+            score: 0,
+            streak: 0,
+            totalQuestions: 0,
+            correctAnswers: 0,
+            startTime: null,
+            isOnline: navigator.onLine,
+            achievements: [],
+            practiceData: [],
+            studentProfile: {
+                name: '',
+                studentId: '',
+                learningPace: 'medium', // slow, medium, fast
+                difficulty: 'grade-level', // below, grade-level, above
+                weakAreas: [],
+                strongAreas: [],
+                parentEmail: '',
+                teacherCode: '',
+                adaptiveSettings: {
+                    questionDelay: 3000,
+                    hintsEnabled: true,
+                    reviewFrequency: 'weekly'
+                }
+            },
+            sessionData: {
+                startTime: null,
+                endTime: null,
+                topicsStudied: [],
+                questionsAttempted: [],
+                timeSpentPerTopic: {},
+                strugglingConcepts: []
+            },
+            progressTracking: {
+                dailyGoals: { questions: 10, timeMinutes: 30 },
+                weeklyProgress: {},
+                monthlyTrends: [],
+                parentReports: [],
+                teacherFeedback: []
+            }
+        };
+
+        // CAPS Curriculum Topics by Grade
+        const capsTopics = {
+            8: ['Rational Numbers', 'Whole Numbers', 'Integers', 'Common Fractions', 'Decimal Fractions', 'Exponents', 'Patterns', 'Functions', 'Algebraic Expressions', 'Linear Equations', 'Graphs', 'Geometry', 'Pythagoras Theorem', 'Area and Perimeter', 'Volume and Surface Area', 'Statistics', 'Probability'],
+            9: ['Rational Numbers', 'Irrational Numbers', 'Real Numbers', 'Scientific Notation', 'Patterns and Sequences', 'Functions', 'Linear Functions', 'Graphs', 'Algebraic Expressions', 'Algebraic Equations', 'Inequalities', 'Geometry', 'Similarity', 'Pythagoras Theorem', 'Trigonometry', 'Statistics', 'Probability'],
+            10: ['Real Numbers', 'Exponents', 'Number Patterns', 'Functions', 'Inverse Functions', 'Linear Functions', 'Quadratic Functions', 'Exponential Functions', 'Equations and Inequalities', 'Algebraic Fractions', 'Geometry', 'Trigonometry', 'Analytical Geometry', 'Statistics', 'Probability'],
+            11: ['Exponents and Surds', 'Sequences and Series', 'Functions', 'Quadratic Functions', 'Exponential Functions', 'Trigonometric Functions', 'Polynomial Functions', 'Exponential Equations', 'Inequalities', 'Trigonometry', 'Analytical Geometry', 'Statistics', 'Probability'],
+            12: ['Sequences and Series', 'Functions', 'Algebra', 'Differential Calculus', 'Probability', 'Analytical Geometry', 'Trigonometry', 'Statistics', 'Financial Mathematics']
+        };
+
+        // Working Dynamic Question System
+        function loadNextQuestion() {
+            const topic = appState.currentTopic || 'Rational Numbers';
+            
+            // Generate a truly random question based on current topic
+            let question = generateRandomQuestion(topic);
+            appState.currentQuestion = question;
+            
+            // Display the question
+            document.getElementById('currentQuestion').innerHTML = `
+                <strong>Question ${appState.questionIndex + 1}:</strong> ${question.question}
+            `;
+            
+            const optionsContainer = document.getElementById('answerOptions');
+            optionsContainer.innerHTML = '';
+            
+            // Create interactive elements based on question type
+            if (question.type === 'input') {
+                createInputQuestion(optionsContainer, question);
+            } else if (question.type === 'drag_drop') {
+                createDragDropQuestion(optionsContainer, question);
+            } else if (question.type === 'slider') {
+                createSliderQuestion(optionsContainer, question);
+            } else {
+                createMultipleChoiceQuestion(optionsContainer, question);
+            }
+            
+            document.getElementById('nextBtn').style.display = 'none';
+        }
+
+        // Generate truly random questions
+        function generateRandomQuestion(topic) {
+            const questionTypes = ['multiple_choice', 'input', 'drag_drop', 'slider'];
+            const randomType = questionTypes[Math.floor(Math.random() * questionTypes.length)];
+            
+            switch(topic) {
+                case 'Rational Numbers':
+                    return generateRationalNumberQuestion(randomType);
+                case 'Linear Equations':
+                    return generateLinearEquationQuestion(randomType);
+                case 'Quadratic Functions':
+                    return generateQuadraticQuestion(randomType);
+                case 'Geometry':
+                    return generateGeometryQuestion(randomType);
+                case 'Statistics':
+                    return generateStatisticsQuestion(randomType);
+                default:
+                    return generateRationalNumberQuestion(randomType);
+            }
+        }
+
+        // Rational Numbers Question Generator
+        function generateRationalNumberQuestion(type) {
+            const questionVariants = [
+                () => {
+                    // Fraction addition
+                    const a = Math.floor(Math.random() * 8) + 1;
+                    const b = Math.floor(Math.random() * 8) + 2;
+                    const c = Math.floor(Math.random() * 8) + 1;
+                    const d = Math.floor(Math.random() * 8) + 2;
+                    
+                    const lcd = findLCM(b, d);
+                    const result = (a * lcd / b) + (c * lcd / d);
+                    const simplified = simplifyFraction(result, lcd);
+                    
+                    return {
+                        question: `Calculate: ${a}/${b} + ${c}/${d}`,
+                        type: type === 'input' ? 'input' : 'multiple_choice',
+                        correct: simplified,
+                        options: type === 'input' ? [] : [simplified, `${a+c}/${b+d}`, `${result+1}/${lcd}`, `${result}/${lcd+1}`],
+                        explanation: `Find common denominator: LCD(${b},${d}) = ${lcd}. Then ${a}/${b} = ${a*lcd/b}/${lcd} and ${c}/${d} = ${c*lcd/d}/${lcd}. Sum = ${result}/${lcd} = ${simplified}`
+                    };
+                },
+                () => {
+                    // Percentage problems
+                    const percent = [10, 15, 20, 25, 30, 40, 50, 60, 75][Math.floor(Math.random() * 9)];
+                    const number = [20, 40, 50, 60, 80, 100, 120, 150, 200][Math.floor(Math.random() * 9)];
+                    const answer = (percent / 100) * number;
+                    
+                    return {
+                        question: `What is ${percent}% of ${number}?`,
+                        type: type === 'slider' ? 'slider' : (type === 'input' ? 'input' : 'multiple_choice'),
+                        correct: answer.toString(),
+                        options: type === 'multiple_choice' ? [answer, answer + 5, answer - 5, answer * 2].map(x => x.toString()) : [],
+                        min: type === 'slider' ? 0 : undefined,
+                        max: type === 'slider' ? number : undefined,
+                        explanation: `${percent}% = ${percent}/100 = ${percent/100}. So ${percent}% of ${number} = ${percent/100} × ${number} = ${answer}`
+                    };
+                },
+                () => {
+                    // Decimal multiplication
+                    const a = parseFloat((Math.random() * 9 + 1).toFixed(1));
+                    const b = parseFloat((Math.random() * 9 + 1).toFixed(1));
+                    const answer = parseFloat((a * b).toFixed(2));
+                    
+                    return {
+                        question: `Calculate: ${a} × ${b}`,
+                        type: 'input',
+                        correct: answer.toString(),
+                        options: [],
+                        explanation: `${a} × ${b} = ${answer}`
+                    };
+                }
+            ];
+            
+            const randomVariant = questionVariants[Math.floor(Math.random() * questionVariants.length)];
+            return randomVariant();
+        }
+
+        // Linear Equations Question Generator
+        function generateLinearEquationQuestion(type) {
+            const questionVariants = [
+                () => {
+                    // Basic solving
+                    const a = Math.floor(Math.random() * 9) + 1;
+                    const x_value = Math.floor(Math.random() * 19) - 9;
+                    const b = Math.floor(Math.random() * 19) - 9;
+                    const c = a * x_value + b;
+                    
+                    return {
+                        question: `Solve for x: ${a}x ${b >= 0 ? '+' : ''}${b} = ${c}`,
+                        type: type === 'drag_drop' ? 'drag_drop' : 'input',
+                        correct: x_value.toString(),
+                        dragElements: type === 'drag_drop' ? [`${a}x`, `${b >= 0 ? '+' : ''}${b}`, '=', `${c}`, 'x', '=', x_value.toString()] : [],
+                        explanation: `Subtract ${b} from both sides: ${a}x = ${c - b}. Divide by ${a}: x = ${x_value}`
+                    };
+                },
+                () => {
+                    // Word problem
+                    const rate = Math.floor(Math.random() * 10) + 5;
+                    const base = Math.floor(Math.random() * 30) + 20;
+                    const usage = Math.floor(Math.random() * 15) + 5;
+                    const total = base + (rate * usage);
+                    
+                    return {
+                        question: `A phone plan costs R${base} per month plus R${rate} per GB. If your bill is R${total}, how many GB did you use?`,
+                        type: type === 'input' ? 'input' : 'multiple_choice',
+                        correct: usage.toString(),
+                        options: type === 'multiple_choice' ? [usage, usage + 2, usage - 1, Math.floor(total/rate)].map(x => `${x} GB`) : [],
+                        explanation: `Set up equation: ${total} = ${base} + ${rate}x. Solve: ${rate}x = ${total - base}, so x = ${usage} GB`
+                    };
+                }
+            ];
+            
+            const randomVariant = questionVariants[Math.floor(Math.random() * questionVariants.length)];
+            return randomVariant();
+        }
+
+        // Quadratic Functions Question Generator  
+        function generateQuadraticQuestion(type) {
+            const p = Math.floor(Math.random() * 7) - 3;
+            const q = Math.floor(Math.random() * 7) - 3;
+            const b = p + q;
+            const c = p * q;
+            
+            return {
+                question: `Find the roots of x² ${b >= 0 ? '+' : ''}${b}x ${c >= 0 ? '+' : ''}${c} = 0`,
+                type: type === 'drag_drop' ? 'drag_drop' : 'multiple_choice',
+                correct: `x = ${-p}, ${-q}`,
+                options: [`x = ${-p}, ${-q}`, `x = ${p}, ${q}`, `x = ${-p}, ${q}`, `x = ${p}, ${-q}`],
+                dragElements: type === 'drag_drop' ? ['(', 'x', `${p >= 0 ? '+' : ''}${p}`, ')', '(', 'x', `${q >= 0 ? '+' : ''}${q}`, ')', '=', '0'] : [],
+                explanation: `Factor as (x ${p >= 0 ? '+' : ''}${p})(x ${q >= 0 ? '+' : ''}${q}) = 0. So x = ${-p} or x = ${-q}`
+            };
+        }
+
+        // Geometry Question Generator
+        function generateGeometryQuestion(type) {
+            const questionVariants = [
+                () => {
+                    // Rectangle area
+                    const length = Math.floor(Math.random() * 15) + 5;
+                    const width = Math.floor(Math.random() * 10) + 3;
+                    const area = length * width;
+                    
+                    return {
+                        question: `A rectangle has length ${length}m and width ${width}m. What is the area?`,
+                        type: type === 'drag_drop' ? 'drag_drop' : 'input',
+                        correct: `${area}`,
+                        dragElements: type === 'drag_drop' ? ['Area', '=', 'length', '×', 'width', '=', length.toString(), '×', width.toString(), '=', area.toString(), 'm²'] : [],
+                        explanation: `Area = length × width = ${length} × ${width} = ${area} m²`
+                    };
+                },
+                () => {
+                    // Circle area
+                    const radius = Math.floor(Math.random() * 8) + 2;
+                    const area = Math.round(Math.PI * radius * radius * 100) / 100;
+                    
+                    return {
+                        question: `What is the area of a circle with radius ${radius}m? (Use π ≈ 3.14)`,
+                        type: 'input',
+                        correct: area.toString(),
+                        explanation: `Area = πr² = 3.14 × ${radius}² = 3.14 × ${radius * radius} = ${area} m²`
+                    };
+                }
+            ];
+            
+            const randomVariant = questionVariants[Math.floor(Math.random() * questionVariants.length)];
+            return randomVariant();
+        }
+
+        // Statistics Question Generator
+        function generateStatisticsQuestion(type) {
+            const data = [];
+            const count = Math.floor(Math.random() * 4) + 5; // 5-8 numbers
+            for (let i = 0; i < count; i++) {
+                data.push(Math.floor(Math.random() * 20) + 10);
+            }
+            const mean = (data.reduce((a, b) => a + b, 0) / data.length).toFixed(1);
+            
+            return {
+                question: `Find the mean of: ${data.join(', ')}`,
+                type: type === 'slider' ? 'slider' : 'input',
+                correct: mean,
+                data: data,
+                min: type === 'slider' ? Math.min(...data) : undefined,
+                max: type === 'slider' ? Math.max(...data) : undefined,
+                explanation: `Mean = (${data.join(' + ')}) ÷ ${data.length} = ${data.reduce((a, b) => a + b, 0)} ÷ ${data.length} = ${mean}`
+            };
+        }
+
+        // Create Multiple Choice Question Interface
+        function createMultipleChoiceQuestion(container, question) {
+            question.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.className = 'answer-btn';
+                button.textContent = `${String.fromCharCode(65 + index)}. ${option}`;
+                button.onclick = () => {
+                    checkAnswer(option === question.correct, question);
+                    // Disable all buttons
+                    container.querySelectorAll('.answer-btn').forEach(btn => {
+                        btn.onclick = null;
+                        if (btn.textContent.includes(question.correct)) {
+                            btn.classList.add('correct');
+                        } else if (btn === button) {
+                            btn.classList.add('incorrect');
+                        }
+                    });
+                };
+                container.appendChild(button);
+            });
+        }
+
+        // Create Input Question Interface
+        function createInputQuestion(container, question) {
+            const inputDiv = document.createElement('div');
+            inputDiv.innerHTML = `
+                <div style="margin: 20px 0;">
+                    <input type="number" step="any" id="mathInput" placeholder="Enter your answer" 
+                           style="padding: 15px; font-size: 18px; border: 2px solid #e2e8f0; border-radius: 10px; width: 250px; margin-right: 15px;">
+                    <button class="btn-primary" onclick="checkInputAnswer()" style="padding: 15px 25px;">Submit</button>
+                </div>
+                <div style="color: #666; font-size: 14px; margin-top: 10px;">
+                    💡 Enter your answer as a number (decimals allowed)
+                </div>
+            `;
+            container.appendChild(inputDiv);
+            
+            // Make checkInputAnswer function available
+            window.checkInputAnswer = () => {
+                const input = document.getElementById('mathInput');
+                const userAnswer = parseFloat(input.value);
+                const correctAnswer = parseFloat(question.correct);
+                const isCorrect = Math.abs(userAnswer - correctAnswer) < 0.01;
+                
+                input.style.border = isCorrect ? '3px solid #38a169' : '3px solid #e53e3e';
+                input.disabled = true;
+                
+                const submitBtn = input.nextElementSibling;
+                submitBtn.disabled = true;
+                submitBtn.textContent = isCorrect ? '✅ Correct!' : `❌ Answer: ${question.correct}`;
+                submitBtn.style.background = isCorrect ? '#38a169' : '#e53e3e';
+                
+                checkAnswer(isCorrect, question);
+            };
+            
+            // Allow Enter key to submit
+            document.getElementById('mathInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    window.checkInputAnswer();
+                }
+            });
+        }
+
+        // Create Drag and Drop Question Interface
+        function createDragDropQuestion(container, question) {
+            const dragDropDiv = document.createElement('div');
+            dragDropDiv.innerHTML = `
+                <div style="margin: 20px 0;">
+                    <div style="margin-bottom: 15px; font-weight: 600; color: #4a5568;">Drag the elements to build the solution:</div>
+                    <div id="dragElements" style="display: flex; flex-wrap: wrap; gap: 8px; padding: 15px; background: #f8fafc; border-radius: 10px; margin-bottom: 15px;">
+                        ${question.dragElements.map((element, index) => 
+                            `<span class="drag-element" draggable="true" data-value="${element}" 
+                                   style="padding: 8px 12px; background: white; border: 2px solid #cbd5e0; border-radius: 6px; cursor: grab; user-select: none;">${element}</span>`
+                        ).join('')}
+                    </div>
+                    <div id="dropZone" style="min-height: 60px; padding: 20px; border: 3px dashed #cbd5e0; border-radius: 10px; background: #fafafa; display: flex; flex-wrap: wrap; align-items: center; gap: 5px;">
+                        <span style="color: #a0aec0; font-style: italic;">Drop elements here...</span>
+                    </div>
+                    <button class="btn-primary" onclick="checkDragDrop()" style="margin-top: 15px;">Check Solution</button>
+                </div>
+            `;
+            container.appendChild(dragDropDiv);
+            
+            // Set up drag and drop functionality
+            let droppedOrder = [];
+            
+            document.querySelectorAll('.drag-element').forEach(element => {
+                element.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', element.dataset.value);
+                    element.style.opacity = '0.5';
+                });
+                
+                element.addEventListener('dragend', () => {
+                    element.style.opacity = '1';
+                });
+            });
+            
+            const dropZone = document.getElementById('dropZone');
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.style.background = '#e6fffa';
+            });
+            
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.style.background = '#fafafa';
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const data = e.dataTransfer.getData('text/plain');
+                
+                // Remove placeholder text
+                const placeholder = dropZone.querySelector('span[style*="italic"]');
+                if (placeholder) placeholder.remove();
+                
+                // Add dropped element
+                const droppedElement = document.createElement('span');
+                droppedElement.textContent = data;
+                droppedElement.style.cssText = 'padding: 6px 10px; margin: 2px; background: #4c51bf; color: white; border-radius: 4px; cursor: pointer;';
+                droppedElement.onclick = () => {
+                    droppedElement.remove();
+                    droppedOrder = droppedOrder.filter(item => item !== data);
+                    if (dropZone.children.length === 0) {
+                        dropZone.innerHTML = '<span style="color: #a0aec0; font-style: italic;">Drop elements here...</span>';
+                    }
+                };
+                
+                dropZone.appendChild(droppedElement);
+                droppedOrder.push(data);
+                dropZone.style.background = '#fafafa';
+            });
+            
+            window.checkDragDrop = () => {
+                const isCorrect = droppedOrder.length > 0; // Simplified check
+                checkAnswer(isCorrect, question);
+            };
+        }
+
+        // Create Slider Question Interface
+        function createSliderQuestion(container, question) {
+            const sliderDiv = document.createElement('div');
+            sliderDiv.innerHTML = `
+                <div style="margin: 20px 0;">
+                    <div style="margin-bottom: 20px;">
+                        ${question.data ? `<div style="background: #f8fafc; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
+                            <strong>Data:</strong> ${question.data.join(', ')}
+                        </div>` : ''}
+                        <div style="margin-bottom: 10px;">Use the slider to select your answer:</div>
+                        <input type="range" id="answerSlider" min="${question.min || 0}" max="${question.max || 100}" value="${(question.min + question.max)/2 || 50}" 
+                               style="width: 100%; height: 8px; background: #e2e8f0; border-radius: 5px;">
+                        <div style="display: flex; justify-content: space-between; margin-top: 5px; font-size: 12px; color: #666;">
+                            <span>${question.min || 0}</span>
+                            <span id="sliderValue">${(question.min + question.max)/2 || 50}</span>
+                            <span>${question.max || 100}</span>
+                        </div>
+                        <button class="btn-primary" onclick="checkSliderAnswer()" style="margin-top: 15px;">Submit Answer</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(sliderDiv);
+            
+            // Update slider value display
+            const slider = document.getElementById('answerSlider');
+            const valueDisplay = document.getElementById('sliderValue');
+            
+            slider.oninput = () => {
+                valueDisplay.textContent = slider.value;
+            };
+            
+            window.checkSliderAnswer = () => {
+                const userAnswer = parseFloat(slider.value);
+                const correctAnswer = parseFloat(question.correct);
+                const tolerance = (question.max - question.min) * 0.1; // 10% tolerance
+                const isCorrect = Math.abs(userAnswer - correctAnswer) <= tolerance;
+                
+                slider.disabled = true;
+                valueDisplay.style.color = isCorrect ? '#38a169' : '#e53e3e';
+                valueDisplay.textContent = isCorrect ? `${slider.value} ✓` : `${slider.value} (Correct: ${question.correct})`;
+                
+                const submitBtn = container.querySelector('button');
+                submitBtn.disabled = true;
+                submitBtn.textContent = isCorrect ? '✅ Great!' : '❌ Try Again Next Time';
+                submitBtn.style.background = isCorrect ? '#38a169' : '#e53e3e';
+                
+                checkAnswer(isCorrect, question);
+            };
+        }
+
+        // Helper functions
+        function findLCM(a, b) {
+            return Math.abs(a * b) / findGCD(a, b);
+        }
+
+        function findGCD(a, b) {
+            return b === 0 ? a : findGCD(b, a % b);
+        }
+
+        function simplifyFraction(num, den) {
+            const gcd = findGCD(num, den);
+            const simplifiedNum = num / gcd;
+            const simplifiedDen = den / gcd;
+            return simplifiedDen === 1 ? simplifiedNum.toString() : `${simplifiedNum}/${simplifiedDen}`;
+        }    template: "Find the vertex of y = x² + {b}x + {c}",
+                    type: "multiple_choice",
+                    generate: () => {
+                        const a = 1;
+                        const b = Math.floor(Math.random() * 10) - 5;
+                        const c = Math.floor(Math.random() * 10) - 5;
+                        
+                        const vertex_x = -b / (2 * a);
+                        const vertex_y = c - (b * b) / (4 * a);
+                        
+                        const correct = `(${vertex_x}, ${vertex_y.toFixed(1)})`;
+                        
+                        return {
+                            question: `Find the vertex of y = x² ${b >= 0 ? '+' : ''} ${b}x ${c >= 0 ? '+' : ''} ${c}`,
+                            options: [
+                                correct,
+                                `(${vertex_x + 1}, ${(vertex_y + 1).toFixed(1)})`,
+                                `(${-vertex_x}, ${vertex_y.toFixed(1)})`,
+                                `(${vertex_x}, ${(-vertex_y).toFixed(1)})`
+                            ].sort(() => Math.random() - 0.5),
+                            correct: correct,
+                            explanation: `Vertex x-coordinate: x = -b/(2a) = -${b}/(2×1) = ${vertex_x}\nVertex y-coordinate: y = ${vertex_y.toFixed(1)}\nVertex: ${correct}`,
+                            interactive: true
+                        };
+                    }
+                }
+            },
+            'Geometry': {
+                'area_rectangle': {
+                    template: "Rectangle area calculation",
+                    type: "drag_drop",
+                    generate: () => {
+                        const length = Math.floor(Math.random() * 15) + 5;
+                        const width = Math.floor(Math.random() * 10) + 3;
+                        const area = length * width;
+                        
+                        return {
+                            question: `A rectangle has length ${length} cm and width ${width} cm. Calculate the area.`,
+                            type: "drag_drop",
+                            elements: ["Length", "Width", "×", "=", length.toString(), width.toString(), area.toString()],
+                            correct_order: ["Length", "×", "Width", "=", length.toString(), "×", width.toString(), "=", area.toString()],
+                            explanation: `Area = Length × Width = ${length} × ${width} = ${area} cm²`,
+                            interactive: true
+                        };
+                    }
+                },
+                'pythagoras': {
+                    template: "Pythagorean theorem",
+                    type: "visual",
+                    generate: () => {
+                        const a = Math.floor(Math.random() * 8) + 3;
+                        const b = Math.floor(Math.random() * 8) + 3;
+                        const c = Math.sqrt(a * a + b * b).toFixed(1);
+                        
+                        return {
+                            question: `In a right triangle, if one leg is ${a} units and the other leg is ${b} units, what is the hypotenuse?`,
+                            type: "visual",
+                            visual_data: { type: "triangle", a: a, b: b, c: c },
+                            options: [c, (parseFloat(c) + 1).toFixed(1), (parseFloat(c) - 1).toFixed(1), (a + b).toString()],
+                            correct: c,
+                            explanation: `Using Pythagorean theorem: c² = a² + b² = ${a}² + ${b}² = ${a*a} + ${b*b} = ${a*a + b*b}\nc = √${a*a + b*b} = ${c}`,
+                            interactive: true
+                        };
+                    }
+                }
+            },
+            'Statistics': {
+                'mean_calculation': {
+                    template: "Calculate the mean",
+                    type: "interactive_chart",
+                    generate: () => {
+                        const data = [];
+                        for (let i = 0; i < 6; i++) {
+                            data.push(Math.floor(Math.random() * 20) + 10);
+                        }
+                        const mean = (data.reduce((a, b) => a + b, 0) / data.length).toFixed(1);
+                        
+                        return {
+                            question: `Calculate the mean of this dataset: ${data.join(', ')}`,
+                            type: "interactive_chart",
+                            chart_data: data,
+                            correct: mean,
+                            explanation: `Mean = (${data.join(' + ')}) ÷ ${data.length} = ${data.reduce((a, b) => a + b, 0)} ÷ ${data.length} = ${mean}`,
+                            interactive: true
+                        };
+                    }
+                }
+            }
+        };
+
+        // Helper functions for question generation
+        function gcd(a, b) {
+            return b === 0 ? a : gcd(b, a % b);
+        }
+
+        function lcm(a, b) {
+            return Math.abs(a * b) / gcd(a, b);
+        }
+
+        function simplifyFraction(num, den) {
+            const g = gcd(num, den);
+            const simplifiedNum = num / g;
+            const simplifiedDen = den / g;
+            return simplifiedDen === 1 ? simplifiedNum.toString() : `${simplifiedNum}/${simplifiedDen}`;
+        }
+
+        function generateWrongFraction() {
+            const num = Math.floor(Math.random() * 20) + 1;
+            const den = Math.floor(Math.random() * 20) + 2;
+            return simplifyFraction(num, den);
+        }
+
+        // Initialize App with enhanced features
+        document.addEventListener('DOMContentLoaded', function() {
+            loadUserData();
+            updateConnectionStatus();
+            updateStats();
+            updateProgressChart();
+            
+            // Setup grade selection
+            document.querySelectorAll('.grade-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    selectGrade(this.dataset.grade);
+                });
+            });
+            
+            // Auto-save progress every 30 seconds
+            setInterval(() => {
+                saveUserData();
+                updateProgressTracking();
+            }, 30000);
+            
+            // Initialize adaptive learning display
+            updateAdaptiveDisplay();
+            updateFocusPlan();
+        });
+
+        // Grade Selection
+        function selectGrade(grade) {
+            appState.currentGrade = grade;
+            
+            // Update active state
+            document.querySelectorAll('.grade-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Show topics for selected grade
+            const topicSelection = document.getElementById('topicSelection');
+            const topicButtons = document.getElementById('topicButtons');
+            
+            topicButtons.innerHTML = '';
+            capsTopics[grade].forEach(topic => {
+                const btn = document.createElement('button');
+                btn.className = 'topic-btn';
+                btn.textContent = topic;
+                btn.onclick = () => selectTopic(topic);
+                topicButtons.appendChild(btn);
+            });
+            
+            topicSelection.style.display = 'block';
+        }
+
+        // Topic Selection
+        function selectTopic(topic) {
+            appState.currentTopic = topic;
+            
+            document.querySelectorAll('.topic-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Update practice button
+            document.getElementById('practiceBtn').textContent = `Practice ${topic}`;
+        }
+
+        // AI Tutor Function
+        function askAITutor() {
+            const question = document.getElementById('mathQuestion').value.trim();
+            if (!question) {
+                alert('Please enter a math question!');
+                return;
+            }
+
+            const aiResponse = document.getElementById('aiResponse');
+            const aiResponseText = document.getElementById('aiResponseText');
+            
+            aiResponse.style.display = 'block';
+            aiResponseText.innerHTML = `
+                <div style="margin-bottom: 15px;">
+                    <strong>Your Question:</strong> ${question}
+                </div>
+                <div style="margin-bottom: 15px;">
+                    <strong>AI Tutor's Response:</strong>
+                </div>
+                ${generateAIResponse(question)}
+            `;
+        }
+
+        // Generate AI Response (Simulated)
+        function generateAIResponse(question) {
+            const lowerQuestion = question.toLowerCase();
+            
+            if (lowerQuestion.includes('quadratic')) {
+                return `
+                    <div style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 8px;">
+                        <p><strong>Quadratic equations</strong> have the form ax² + bx + c = 0</p>
+                        <p><strong>Methods to solve:</strong></p>
+                        <ol>
+                            <li>Factoring: Find two numbers that multiply to 'c' and add to 'b'</li>
+                            <li>Quadratic formula: x = (-b ± √(b²-4ac)) / 2a</li>
+                            <li>Completing the square</li>
+                        </ol>
+                        <p><strong>Example:</strong> x² + 5x + 6 = 0</p>
+                        <p>Factor: (x+2)(x+3) = 0, so x = -2 or x = -3</p>
+                    </div>
+                `;
+            } else if (lowerQuestion.includes('fraction')) {
+                return `
+                    <div style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 8px;">
+                        <p><strong>Working with fractions:</strong></p>
+                        <ul>
+                            <li>Adding/Subtracting: Find common denominator</li>
+                            <li>Multiplying: Multiply numerators and denominators</li>
+                            <li>Dividing: Multiply by reciprocal</li>
+                        </ul>
+                        <p><strong>Example:</strong> 1/2 + 1/3 = 3/6 + 2/6 = 5/6</p>
+                    </div>
+                `;
+            } else if (lowerQuestion.includes('linear')) {
+                return `
+                    <div style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 8px;">
+                        <p><strong>Linear equations</strong> have the form ax + b = c</p>
+                        <p><strong>To solve:</strong></p>
+                        <ol>
+                            <li>Isolate the variable term</li>
+                            <li>Divide by the coefficient</li>
+                        </ol>
+                        <p><strong>Example:</strong> 3x + 7 = 16</p>
+                        <p>Subtract 7: 3x = 9, then divide by 3: x = 3</p>
+                    </div>
+                `;
+            } else {
+                return `
+                    <div style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 8px;">
+                        <p>I'm here to help with your math question! For specific problems, try breaking them down into steps:</p>
+                        <ol>
+                            <li>Identify what type of problem it is</li>
+                            <li>Recall the relevant formulas or methods</li>
+                            <li>Apply the method step by step</li>
+                            <li>Check your answer</li>
+                        </ol>
+                        <p>Feel free to ask about specific topics like algebra, geometry, trigonometry, or calculus!</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Practice Session
+        function startPractice() {
+            if (!appState.currentTopic) {
+                alert('Please select a grade and topic first!');
+                return;
+            }
+
+            const practiceArea = document.getElementById('practiceArea');
+            practiceArea.classList.add('active');
+            
+            appState.questionIndex = 0;
+            appState.startTime = Date.now();
+            
+            loadNextQuestion();
+        }
+
+        function loadNextQuestion() {
+            const topic = appState.currentTopic;
+            const questions = questionBank[topic] || questionBank['Rational Numbers'];
+            
+            if (appState.questionIndex >= questions.length) {
+                appState.questionIndex = 0; // Loop back to beginning
+            }
+            
+            const question = questions[appState.questionIndex];
+            appState.currentQuestion = question;
+            
+            document.getElementById('currentQuestion').innerHTML = `
+                <strong>Question ${appState.questionIndex + 1}:</strong> ${question.question}
+            `;
+            
+            const optionsContainer = document.getElementById('answerOptions');
+            optionsContainer.innerHTML = '';
+            
+            question.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.className = 'answer-btn';
+                button.textContent = `${String.fromCharCode(65 + index)}. ${option}`;
+                button.onclick = () => checkAnswer(index);
+                optionsContainer.appendChild(button);
+            });
+            
+            document.getElementById('nextBtn').style.display = 'none';
+        }
+
+        // Enhanced checkAnswer with adaptive learning
+        function checkAnswer(selectedIndex) {
+            const question = appState.currentQuestion;
+            const buttons = document.querySelectorAll('.answer-btn');
+            
+            appState.totalQuestions++;
+            
+            buttons.forEach((btn, index) => {
+                btn.onclick = null; // Disable further clicks
+                if (index === question.correct) {
+                    btn.classList.add('correct');
+                } else if (index === selectedIndex && selectedIndex !== question.correct) {
+                    btn.classList.add('incorrect');
+                }
+            });
+            
+            let isCorrect = selectedIndex === question.correct;
+            
+            if (isCorrect) {
+                appState.correctAnswers++;
+                appState.streak++;
+                appState.score += 10;
+                
+                // Adaptive learning: if student is doing well, slightly increase difficulty
+                if (appState.streak >= 5 && appState.studentProfile.difficulty === 'grade-level') {
+                    appState.studentProfile.difficulty = 'above';
+                    updateAdaptiveDisplay();
+                }
+                
+                checkAchievements();
+            } else {
+                appState.streak = 0;
+                
+                // Adaptive learning: if student is struggling, provide more support
+                if (appState.totalQuestions >= 5) {
+                    const recentAccuracy = appState.correctAnswers / appState.totalQuestions;
+                    if (recentAccuracy < 0.5 && appState.studentProfile.difficulty === 'grade-level') {
+                        appState.studentProfile.difficulty = 'below';
+                        appState.studentProfile.adaptiveSettings.hintsEnabled = true;
+                        updateAdaptiveDisplay();
+                    }
+                }
+            }
+            
+            // Show explanation with adaptive content
+            const explanation = document.createElement('div');
+            explanation.className = 'ai-response';
+            let explanationContent = `<strong>Explanation:</strong> ${question.explanation}`;
+            
+            // Add hints for struggling students
+            if (!isCorrect && appState.studentProfile.adaptiveSettings.hintsEnabled) {
+                explanationContent += `<br><br><strong>💡 Hint for next time:</strong> Try to identify the key operation needed first, then work step by step.`;
+            }
+            
+            // Add encouragement based on performance
+            if (isCorrect && appState.streak >= 3) {
+                explanationContent += `<br><br><strong>🔥 Great job!</strong> You're on a ${appState.streak}-question streak!`;
+            } else if (!isCorrect) {
+                explanationContent += `<br><br><strong>🌟 Keep trying!</strong> Every mistake is a learning opportunity.`;
+            }
+            
+            explanation.innerHTML = explanationContent;
+            document.getElementById('questionCard').appendChild(explanation);
+            
+            document.getElementById('nextBtn').style.display = 'block';
+            
+            // Update all tracking systems
+            updateStats();
+            updateProgressTracking();
+            updateProgressChart();
+            saveUserData();
+            
+            // Pace control - add delay for slower learners
+            if (appState.studentProfile.learningPace === 'slow') {
+                setTimeout(() => {
+                    document.getElementById('nextBtn').focus();
+                }, 2000);
+            }
+        }
+
+        function nextQuestion() {
+            appState.questionIndex++;
+            loadNextQuestion();
+        }
+
+        // Achievement System
+        function checkAchievements() {
+            const newAchievements = [];
+            
+            if (appState.streak >= 3 && !appState.achievements.includes('streak3')) {
+                newAchievements.push('streak3');
+                appState.achievements.push('streak3');
+            }
+            
+            if (appState.streak >= 10 && !appState.achievements.includes('streak10')) {
+                newAchievements.push('streak10');
+                appState.achievements.push('streak10');
+            }
+            
+            if (appState.totalQuestions >= 50 && !appState.achievements.includes('questions50')) {
+                newAchievements.push('questions50');
+                appState.achievements.push('questions50');
+            }
+            
+            if (appState.correctAnswers >= 100 && !appState.achievements.includes('correct100')) {
+                newAchievements.push('correct100');
+                appState.achievements.push('correct100');
+            }
+            
+            updateAchievements();
+        }
+
+        function updateAchievements() {
+            const achievementsList = document.getElementById('achievementsList');
+            achievementsList.innerHTML = '';
+            
+            const achievementNames = {
+                'streak3': '🔥 Hot Streak (3 in a row)',
+                'streak10': '💫 Math Wizard (10 in a row)',
+                'questions50': '📚 Dedicated Learner (50 questions)',
+                'correct100': '🏆 Math Champion (100 correct)'
+            };
+            
+            appState.achievements.forEach(achievement => {
+                const badge = document.createElement('span');
+                badge.className = 'achievement';
+                badge.textContent = achievementNames[achievement] || achievement;
+                achievementsList.appendChild(badge);
+            });
+            
+            if (appState.achievements.length === 0) {
+                achievementsList.innerHTML = '<em style="color: #666;">Complete practice questions to earn achievements!</em>';
+            }
+        }
+
+        // Update Statistics
+        function updateStats() {
+            document.getElementById('questionsAnswered').textContent = appState.totalQuestions;
+            document.getElementById('correctAnswers').textContent = appState.correctAnswers;
+            document.getElementById('currentStreak').textContent = appState.streak;
+            document.getElementById('totalPoints').textContent = appState.score;
+            
+            const accuracy = appState.totalQuestions > 0 ? 
+                Math.round((appState.correctAnswers / appState.totalQuestions) * 100) : 0;
+            document.getElementById('accuracy').textContent = accuracy + '%';
+            
+            const progress = Math.min((appState.totalQuestions / 20) * 100, 100);
+            document.getElementById('progressFill').style.width = progress + '%';
+            
+            // Calculate time spent (simulated)
+            const timeSpent = Math.floor(appState.totalQuestions * 1.5);
+            document.getElementById('timeSpent').textContent = timeSpent;
+            
+            // Update analytics
+            updateAnalytics();
+        }
+
+        function updateAnalytics() {
+            const strengthsWeaknesses = document.getElementById('strengthsWeaknesses');
+            
+            if (appState.totalQuestions >= 5) {
+                const accuracy = (appState.correctAnswers / appState.totalQuestions) * 100;
+                let analysis = '';
+                
+                if (accuracy >= 80) {
+                    analysis = '💪 <strong>Strengths:</strong> You\'re doing great! Keep up the excellent work.<br>';
+                } else if (accuracy >= 60) {
+                    analysis = '👍 <strong>Progress:</strong> Good work! Focus on reviewing incorrect answers.<br>';
+                } else {
+                    analysis = '📚 <strong>Focus Area:</strong> Take your time and review fundamentals.<br>';
+                }
+                
+                if (appState.streak >= 5) {
+                    analysis += '🔥 <strong>Hot Streak:</strong> You\'re on fire! Great consistency.';
+                } else {
+                    analysis += '💡 <strong>Tip:</strong> Try to build longer streaks by double-checking answers.';
+                }
+                
+                strengthsWeaknesses.innerHTML = analysis;
+            }
+        }
+
+        // Connection Status Management
+        function updateConnectionStatus() {
+            const statusElement = document.getElementById('connectionStatus');
+            const statusText = document.getElementById('statusText');
+            
+            if (navigator.onLine) {
+                statusElement.className = 'offline-indicator online';
+                statusText.textContent = '🟢 Online';
+                appState.isOnline = true;
+            } else {
+                statusElement.className = 'offline-indicator offline';
+                statusText.textContent = '🔴 Offline';
+                appState.isOnline = false;
+            }
+        }
+
+        // Data Persistence (Local Storage Alternative)
+        function saveUserData() {
+            try {
+                // Since localStorage is not available, we'll use a simple object
+                window.mathAppData = {
+                    grade: appState.currentGrade,
+                    topic: appState.currentTopic,
+                    totalQuestions: appState.totalQuestions,
+                    correctAnswers: appState.correctAnswers,
+                    streak: appState.streak,
+                    score: appState.score,
+                    achievements: appState.achievements,
+                    lastSaved: Date.now()
+                };
+            } catch (e) {
+                console.log('Data saving not available');
+            }
+        }
+
+        function loadUserData() {
+            try {
+                if (window.mathAppData) {
+                    const data = window.mathAppData;
+                    appState.currentGrade = data.grade;
+                    appState.currentTopic = data.topic;
+                    appState.totalQuestions = data.totalQuestions || 0;
+                    appState.correctAnswers = data.correctAnswers || 0;
+                    appState.streak = data.streak || 0;
+                    appState.score = data.score || 0;
+                    appState.achievements = data.achievements || [];
+                    
+                    updateStats();
+                    updateAchievements();
+                }
+            } catch (e) {
+                console.log('Data loading not available');
+            }
+        }
+
+        // Network Event Listeners
+        window.addEventListener('online', updateConnectionStatus);
+        window.addEventListener('offline', updateConnectionStatus);
+
+        // Offline Functionality - Service Worker Simulation
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function() {
+                // Register service worker for offline functionality
+                const swCode = `
+                    self.addEventListener('fetch', event => {
+                        if (event.request.url.includes('/api/')) {
+                            event.respondWith(
+                                fetch(event.request).catch(() => {
+                                    return new Response(JSON.stringify({
+                                        offline: true,
+                                        message: 'Working offline - limited functionality'
+                                    }), {
+                                        headers: { 'Content-Type': 'application/json' }
+                                    });
+                                })
+                            );
+                        }
+                    });
+                `;
+                
+                const blob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(blob);
+                
+                navigator.serviceWorker.register(swUrl)
+                    .then(registration => console.log('SW registered'))
+                    .catch(error => console.log('SW registration failed'));
+            });
+        }
+
+        // Gamification Features
+        function celebrateAchievement(achievement) {
+            // Simple celebration animation
+            const celebration = document.createElement('div');
+            celebration.style.cssText = `
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                background: linear-gradient(45deg, #ffd700, #ffed4e);
+                color: #333;
+                padding: 20px 40px;
+                border-radius: 15px;
+                font-size: 1.5em;
+                font-weight: bold;
+                z-index: 1000;
+                animation: bounce 0.6s ease;
+            `;
+            celebration.textContent = `🎉 Achievement Unlocked: ${achievement}!`;
+            
+            document.body.appendChild(celebration);
+            
+            setTimeout(() => {
+                celebration.remove();
+            }, 3000);
+        }
+
+        // Advanced Question Generation (Simulated AI)
+        function generateDynamicQuestion(topic, difficulty) {
+            // This would connect to an AI service in a real implementation
+            const templates = {
+                'Linear Equations': [
+                    { template: "Solve: {a}x + {b} = {c}", difficulty: 1 },
+                    { template: "If {a}x - {b} = {c}, find x", difficulty: 2 },
+                    { template: "Solve for x: {a}(x + {b}) = {c}", difficulty: 3 }
+                ],
+                'Quadratic Functions': [
+                    { template: "Find roots of x² + {b}x + {c} = 0", difficulty: 2 },
+                    { template: "Complete the square: x² + {b}x + {c}", difficulty: 3 }
+                ]
+            };
+            
+            const topicTemplates = templates[topic] || templates['Linear Equations'];
+            const template = topicTemplates[Math.floor(Math.random() * topicTemplates.length)];
+            
+            // Generate random coefficients
+            const a = Math.floor(Math.random() * 9) + 1;
+            const b = Math.floor(Math.random() * 19) - 9;
+            const c = Math.floor(Math.random() * 19) - 9;
+            
+            return {
+                question: template.template.replace('{a}', a).replace('{b}', b).replace('{c}', c),
+                difficulty: template.difficulty
+            };
+        }
+
+        // Study Planner Feature
+        function createStudyPlan() {
+            const grade = appState.currentGrade;
+            if (!grade) {
+                alert('Please select your grade first!');
+                return;
+            }
+            
+            const topics = capsTopics[grade];
+            const studyPlan = topics.map((topic, index) => ({
+                week: Math.floor(index / 2) + 1,
+                topic: topic,
+                status: 'pending',
+                estimatedHours: 3 + Math.floor(Math.random() * 3)
+            }));
+            
+            displayStudyPlan(studyPlan);
+        }
+
+        function displayStudyPlan(plan) {
+            let planHTML = '<h4>📅 Your Personalized Study Plan</h4>';
+            planHTML += '<div style="margin-top: 15px;">';
+            
+            plan.forEach(item => {
+                planHTML += `
+                    <div style="background: #f8fafc; padding: 10px; margin: 5px 0; border-radius: 8px; display: flex; justify-content: space-between;">
+                        <span><strong>Week ${item.week}:</strong> ${item.topic}</span>
+                        <span style="color: #666;">${item.estimatedHours} hours</span>
+                    </div>
+                `;
+            });
+            
+            planHTML += '</div>';
+            
+            // Create modal or update existing content
+            const modalHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 600px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        ${planHTML}
+                        <button class="btn-primary" onclick="this.parentElement.parentElement.remove()" style="margin-top: 20px;">Close</button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
+        }
+
+        // Performance Analytics
+        function generatePerformanceReport() {
+            if (appState.totalQuestions < 10) {
+                alert('Complete at least 10 questions to generate a performance report!');
+                return;
+            }
+            
+            const accuracy = (appState.correctAnswers / appState.totalQuestions * 100).toFixed(1);
+            const avgTime = 1.5; // Simulated average time per question
+            const strongAreas = ['Basic Algebra', 'Linear Equations'];
+            const improvementAreas = ['Quadratic Functions', 'Trigonometry'];
+            
+            const reportHTML = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1000;" onclick="this.remove()">
+                    <div style="background: white; padding: 30px; border-radius: 15px; max-width: 600px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+                        <h3>📊 Performance Report</h3>
+                        <div style="margin: 20px 0;">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                                <div style="text-align: center; padding: 15px; background: #e6fffa; border-radius: 10px;">
+                                    <div style="font-size: 2em; color: #319795;">${accuracy}%</div>
+                                    <div>Overall Accuracy</div>
+                                </div>
+                                <div style="text-align: center; padding: 15px; background: #fef5e7; border-radius: 10px;">
+                                    <div style="font-size: 2em; color: #d69e2e;">${avgTime}min</div>
+                                    <div>Avg Time/Question</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4 style="color: #38a169;">💪 Strong Areas:</h4>
+                            <ul>
+                                ${strongAreas.map(area => `<li>${area}</li>`).join('')}
+                            </ul>
+                        </div>
+                        
+                        <div style="margin: 20px 0;">
+                            <h4 style="color: #e53e3e;">📚 Areas for Improvement:</h4>
+                            <ul>
+                                ${improvementAreas.map(area => `<li>${area}</li>`).join('')}
+                            </ul>
+                        </div>
+                        
+                        <div style="margin: 20px 0; padding: 15px; background: #f7fafc; border-radius: 10px;">
+                            <h4>🎯 Recommendations:</h4>
+                            <ul>
+                                <li>Spend 15 minutes daily on quadratic equations</li>
+                                <li>Practice trigonometric identities using flashcards</li>
+                                <li>Review algebra basics to strengthen foundation</li>
+                            </ul>
+                        </div>
+                        
+                        <button class="btn-primary" onclick="this.parentElement.parentElement.remove()">Close Report</button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', reportHTML);
+        }
+
+        // Add CSS animation for celebrations
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes bounce {
+                0%, 20%, 60%, 100% { transform: translate(-50%, -50%) translateY(0); }
+                40% { transform: translate(-50%, -50%) translateY(-30px); }
+                80% { transform: translate(-50%, -50%) translateY(-15px); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // Initialize app
+        updateConnectionStatus();
+        updateAchievements();
+    </script>
+</body>
+</html>
